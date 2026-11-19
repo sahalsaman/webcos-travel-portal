@@ -9,7 +9,14 @@ import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
 type Tenant = { _id: string; name: string }; type Ticket = { _id: string; subject: string; message: string; adminNotes?: string; priority: string; status: string; createdAt: string; business?: { name: string } };
 const date = (value?: string) => value ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value)) : "—";
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await fetch(url, init); const body = await response.json(); if (!response.ok || !body.success) throw new Error(body.message || "Request failed"); return body.data; }
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  const text = await response.text();
+  let body: { success?: boolean; message?: string; data?: T } = {};
+  try { body = text ? JSON.parse(text) : {}; } catch { /* legacy plain-text errors */ }
+  if (!response.ok || !body.success) throw new Error(body.message || text || "Request failed");
+  return body.data as T;
+}
 
 export default function SupportPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]), [tickets, setTickets] = useState<Ticket[]>([]), [error, setError] = useState(""), [busy, setBusy] = useState(false), [query, setQuery] = useState(""), [filter, setFilter] = useState("all"), [selectedId, setSelectedId] = useState<string | null>(null);

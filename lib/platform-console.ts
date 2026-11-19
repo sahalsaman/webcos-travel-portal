@@ -1,10 +1,14 @@
 import mongoose from "mongoose";
 import { configuredPlatformDatabase, connectDB } from "@/lib/db";
+import { businessModel } from "@/lib/business";
 import PlatformSupportTicket from "@/models/PlatformSupportTicket";
 import PlatformSubscriptionInvoice from "@/models/PlatformSubscriptionInvoice";
 
 export async function platformSupportTicketModel() {
-  await connectDB();
+  // Support tickets populate their owning Business. Register that model on the
+  // platform connection before handing the ticket model to callers; otherwise
+  // a cold request fails with Mongoose's MissingSchemaError during populate().
+  await businessModel();
   const db = mongoose.connection.useDb(configuredPlatformDatabase(), { useCache: true });
   return db.models.PlatformSupportTicket || db.model("PlatformSupportTicket", PlatformSupportTicket.schema);
 }

@@ -1,0 +1,114 @@
+import { getBusinessCredentials } from "@/lib/business";
+
+type Json = Record<string, unknown>;
+export const BENZY_FLIGHT_ACTIONS = ["get-exp-search", "smart-pricer", "get-s-pricer", "travel-checklist", "create-itinerary", "start-pay", "itinerary-status", "cancel", "retrieve-booking", "seat-layout", "flight-info", "ssr", "fare-rule", "get-bookings"] as const;
+export type BenzyFlightAction = (typeof BENZY_FLIGHT_ACTIONS)[number];
+const actionPaths: Record<BenzyFlightAction, string> = {
+  "get-exp-search": "/Flights/GetExpSearch", "smart-pricer": "/Flights/SmartPricer", "get-s-pricer": "/Flights/GetSPricer", "travel-checklist": "/Utils/GetTravelCheckList", "create-itinerary": "/Flights/CreateItinerary", "start-pay": "/Payment/StartPay", "itinerary-status": "/Payment/GetItineraryStatus", cancel: "/Flights/Cancel", "retrieve-booking": "/Utils/RetrieveBooking", "seat-layout": "/Flights/SeatLayout", "flight-info": "/Flights/FlightInfo", ssr: "/Flights/SSR", "fare-rule": "/Flights/FareRule", "get-bookings": "/Utils/GetBookings",
+};
+type Signature = { token: string; tui: string };
+let tokenCache: { value: Signature; expiresAt: number; business: string } | null = null;
+
+// Keep gateway diagnostics useful without ever writing authentication, card,
+// or other payment credentials into the server log.
+function safeSupplierLog(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(safeSupplierLog);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value as Json).map(([key, item]) => [
+    key,
+    /token|authorization|password|apikey|secret|cvv|card.?number/i.test(key) ? "[redacted]" : safeSupplierLog(item),
+  ]));
+}
+
+async function config() {
+  const credential = (await getBusinessCredentials()).find((item) => item.platform === "FLIGHT_API");
+  if (!credential?.apikey || !credential.secretKey || !credential.name) throw new Error("Configure the Benzy flight API credentials first");
+  const baseUrl = "https://b2bapiflights.benzyinfotech.com";
+  const searchUrl = `${baseUrl}/flights/ExpressSearch`;
+  return { credential, signatureUrl: credential.url || "https://b2bapiutils.benzyinfotech.com/Utils/Signature", searchUrl, resultUrl: `${baseUrl}/flights/GetExpSearch`, baseUrl };
+}
+
+async function getToken(): Promise<Signature> {
+  const { credential, signatureUrl } = await config();
+  const cacheKey = `${credential.name}:${credential.apikey}`;
+  if (tokenCache?.business === cacheKey && tokenCache.expiresAt > Date.now()) return tokenCache.value;
+  const response = await fetch(signatureUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ MerchantID: credential.merchantId || "300", ApiKey: credential.apikey, ClientID: credential.name, Password: credential.secretKey, AgentCode: "", BrowserKey: credential.browserKey || "", Key: credential.signatureKey || "" }), cache: "no-store" });
+  const raw = await response.text();
+  let body: Json;
+  try { body = JSON.parse(raw) as Json; } catch { throw new Error(`Benzy signature service returned a non-JSON response (${response.status})`); }
+  if (!response.ok) throw new Error(String(body.message || "Unable to generate flight API token"));
+  const nested = body.data as Json | undefined;
+  const token = [body.token, body.Token, body.access_token, nested?.token, nested?.Token].find((item): item is string => typeof item === "string" && item.length > 0);
+  if (!token) throw new Error("Flight API did not return a signature token");
+  const tui = [body.TUI, body.tui, nested?.TUI, nested?.tui].find((item): item is string => typeof item === "string") || "";
+  const value = { token, tui };
+  tokenCache = { value, business: cacheKey, expiresAt: Date.now() + 25 * 60 * 1000 };
+  return value;
+}
+
+async function benzyJson(url: string, token: string, payload: Json, label: string) {
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: token }, body: JSON.stringify(payload), cache: "no-store" });
+  const raw = await response.text();
+  let body: Json;
+  try { body = JSON.parse(raw) as Json; } catch { throw new Error(`${label} returned a non-JSON response (${response.status})`); }
+  if (!response.ok || (body.Code && String(body.Code) !== "200")) throw new Error(String(body.message || body.Msg || `${label} failed`));
+  return body;
+}
+
+export async function searchBenzyFlights(payload: Json) {
+  const { credential, searchUrl, resultUrl } = await config();
+  const signature = await getToken();
+  // Benzy routes one-way and return searches through different supplier sources.
+  // Enforce this on the server so a stale storefront bundle cannot submit a
+  // one-way (`CF`) request with a return date.
+  const trips = Array.isArray(payload.Trips) ? payload.Trips : [];
+  const isRoundTrip = trips.some((trip) => typeof trip === "object" && trip !== null && typeof (trip as Json).ReturnDate === "string" && Boolean((trip as Json).ReturnDate));
+  const requestedFareType = String(payload.FareType || "").toUpperCase();
+  if ((requestedFareType === "RT" || requestedFareType === "RS") && !isRoundTrip) {
+    throw new Error("A return date is required for a round-trip flight search.");
+  }
+  const normalizedTrips = trips.map((trip) => {
+    if (!trip || typeof trip !== "object") return trip;
+    return { ...(trip as Json), ReturnDate: isRoundTrip ? String((trip as Json).ReturnDate || "") : "" };
+  });
+  // Benzy validates FareType and ReturnDate together. Never forward a stale
+  // one-way fare type with a return date: ON must always have an empty return
+  // date; normal/special returns use RT/RS respectively.
+  const fareType = isRoundTrip ? (requestedFareType === "RS" ? "RS" : "RT") : "ON";
+  const accepted = await benzyJson(searchUrl, signature.token, { ...payload, FareType: fareType, Trips: normalizedTrips, Source: isRoundTrip ? "LV" : "CF", TUI: payload.TUI || signature.tui, ClientID: credential.name }, "Benzy flight search");
+  const tui = typeof accepted.TUI === "string" ? accepted.TUI : "";
+  if (!tui) throw new Error("Benzy flight search did not return a TUI");
+
+  // ExpressSearch only acknowledges the request. GetExpSearch returns the actual itineraries.
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const results = await benzyJson(resultUrl, signature.token, { ClientID: credential.name, TUI: tui }, "Benzy flight results");
+    if (results.Completed === true || results.Completed === "True" || results.Completed === "true") return results;
+    await new Promise((resolve) => setTimeout(resolve, 750));
+  }
+  throw new Error("Flight search is taking longer than expected. Please try again.");
+}
+
+/** Calls a documented Benzy post-search endpoint using the current tenant's credentials. */
+export async function callBenzyFlight(action: BenzyFlightAction, payload: Json) {
+  const { credential, baseUrl } = await config();
+  const signature = await getToken();
+  const trips = Array.isArray(payload.Trips) ? payload.Trips : undefined;
+  // Supplier guidance: SmartPricer requires SS mode. SSR and SeatLayout must
+  // be requested after pricing with a blank Index (the pricing TUI identifies
+  // the selected itinerary).
+  const normalizedPayload: Json = {
+    ...payload,
+    ...(action === "smart-pricer" ? { Mode: "SS" } : {}),
+    ...((action === "ssr" || action === "seat-layout") && trips ? {
+      Trips: trips.map((trip) => typeof trip === "object" && trip !== null ? { ...(trip as Json), Index: "" } : trip),
+    } : {}),
+  };
+  try {
+    const result = await benzyJson(`${baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`);
+    if (action === "start-pay") console.info("[benzy:start-pay] supplier response", JSON.stringify(safeSupplierLog(result)));
+    return result;
+  } catch (error) {
+    if (action === "start-pay") console.error("[benzy:start-pay] supplier error", error instanceof Error ? error.message : "Unknown supplier error");
+    throw error;
+  }
+}

@@ -26,6 +26,9 @@ const BusinessSchema = new Schema({
     url: { type: String, trim: true, default: "" },
     webhookSecret: { type: String, trim: true, default: "" },
     alertEmail: { type: String, trim: true, lowercase: true, default: "" },
+    merchantId: { type: String, trim: true, default: "" },
+    browserKey: { type: String, trim: true, default: "" },
+    signatureKey: { type: String, trim: true, default: "" },
     languageCode: { type: String, trim: true, default: "en" },
     templates: {
       otp: { type: String, trim: true, default: "" },

@@ -9,7 +9,14 @@ import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
 
 type Tenant = { _id: string; name: string; status: "active" | "suspended"; subscription?: { plan: string; status: string } };
 type Metrics = { totalTenants: number; activeTenants: number; suspendedTenants: number; openTickets: number };
-async function get<T>(url: string): Promise<T> { const response = await fetch(url); const body = await response.json(); if (!response.ok || !body.success) throw new Error(body.message || "Unable to load dashboard"); return body.data; }
+async function get<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  const text = await response.text();
+  let body: { success?: boolean; message?: string; data?: T } = {};
+  try { body = text ? JSON.parse(text) : {}; } catch { /* legacy plain-text errors */ }
+  if (!response.ok || !body.success) throw new Error(body.message || text || "Unable to load dashboard");
+  return body.data as T;
+}
 
 export default function AdminDashboardPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null), [tenants, setTenants] = useState<Tenant[]>([]), [error, setError] = useState("");

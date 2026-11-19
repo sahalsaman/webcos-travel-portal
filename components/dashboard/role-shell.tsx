@@ -18,6 +18,7 @@ import {
   Star,
   BriefcaseBusiness,
   Stars,
+  Plane,
 } from "lucide-react";
 import { DashboardShell, type NavItem } from "@/components/dashboard/shell";
 import type { TenantPortalPageKey } from "@/lib/constants";
@@ -33,6 +34,7 @@ const NAVS: Record<string, { label: string; items: NavItem[] }> = {
         { href: "/lms/activity-bookings", label: "Activity Bookings", icon: CalendarCheck },
         { href: "/lms/leads", label: "Leads", icon: ContactRound },
         { href: "/lms/quotations", label: "Quotations", icon: FileBarChart },
+        { href: "/lms/flight-bookings", label: "Flight Bookings", icon: Plane },
         { href: "/lms/tickets", label: "Tickets", icon: CalendarCheck },
         { href: "/lms/hotels", label: "Hotel Reservations", icon: CalendarCheck },
         { href: "/lms/visas", label: "Visa Tracking", icon: CalendarCheck },

@@ -1,0 +1,24 @@
+import { Schema, model, models, type InferSchemaType } from "mongoose";
+
+const FlightBookingSchema = new Schema({
+  businessId: { type: Schema.Types.ObjectId, ref: "Business", required: true, index: true },
+  supplierTui: { type: String, required: true, index: true },
+  transactionId: { type: Number, required: true, index: true },
+  status: { type: String, default: "itinerary_created", index: true },
+  paymentStatus: { type: String, default: "pending", index: true },
+  razorpayOrderId: { type: String, index: true },
+  razorpayPaymentId: { type: String, index: true },
+  razorpaySignature: String,
+  supplierPaymentResponse: { type: Schema.Types.Mixed },
+  supplierStatusResponse: { type: Schema.Types.Mixed },
+  supplierBookingResponse: { type: Schema.Types.Mixed },
+  contactInfo: { type: Schema.Types.Mixed, required: true },
+  travellers: { type: [Schema.Types.Mixed], default: [] },
+  itinerary: { type: Schema.Types.Mixed, required: true },
+  supplierResponse: { type: Schema.Types.Mixed, required: true },
+  amount: { type: Number, default: 0 },
+  currency: { type: String, default: "INR" },
+}, { timestamps: true });
+FlightBookingSchema.index({ businessId: 1, transactionId: 1 }, { unique: true });
+export type FlightBookingDoc = InferSchemaType<typeof FlightBookingSchema> & { _id: string };
+export default models.FlightBooking || model("FlightBooking", FlightBookingSchema);

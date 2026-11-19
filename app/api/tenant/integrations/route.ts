@@ -13,6 +13,9 @@ const credentialSchema = z.object({
   url: z.string().trim().max(500).default(""),
   webhookSecret: z.string().trim().max(500).default(""),
   alertEmail: z.string().trim().email().optional().or(z.literal("")),
+  merchantId: z.string().trim().max(100).default(""),
+  browserKey: z.string().trim().max(500).default(""),
+  signatureKey: z.string().trim().max(500).default(""),
   languageCode: z.string().trim().max(20).default("en"),
   templates: z.object({
     otp: z.string().trim().max(160).default(""),

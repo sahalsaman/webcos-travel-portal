@@ -28,9 +28,10 @@ const dateInput = (value?: string) => value ? new Date(value).toISOString().slic
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const text = await response.text();
-  const body = text ? JSON.parse(text) : {};
-  if (!response.ok || !body.success) throw new Error(body.message || "Request failed");
-  return body.data;
+  let body: { success?: boolean; message?: string; data?: T } = {};
+  try { body = text ? JSON.parse(text) : {}; } catch { /* legacy plain-text errors */ }
+  if (!response.ok || !body.success) throw new Error(body.message || text || "Request failed");
+  return body.data as T;
 }
 
 export default function TenantsPage() {
