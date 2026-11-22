@@ -269,12 +269,18 @@ export interface InventoryAssetDTO {
   vehicleType?: string;
   image: string;
   description: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  googleMapsUrl?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   directHotelBooking?: boolean;
   additionalTax?: boolean;
   taxLabel?: string;
   taxPercentage?: number;
   facilities: string[];
-  rooms?: Array<{ _id?: string; description?: string; category: string; capacity: number; numberOfRooms: number; price: number; amenities: string[] }>;
+  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; mealPlan?: string; capacity: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; agentPrice?: number; amenities: string[] }>;
   additianalInclude?: Array<{ _id?: string; name: string; description: string; price: number }>;
   createdAt: string;
 }

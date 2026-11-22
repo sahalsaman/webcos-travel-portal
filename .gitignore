@@ -13,6 +13,8 @@
 # testing
 /coverage
 
+/..flight-testcase-log/
+
 # next.js
 /.next/
 /out/

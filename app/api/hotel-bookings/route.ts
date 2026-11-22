@@ -60,8 +60,9 @@ export async function POST(request: Request) {
         { upsert: true, new: true, setDefaultsOnInsert: true },
       );
 
+    const hotelLocation = hotel as unknown as { city?: string; state?: string; country?: string };
     const supplier = hotel.supplier as unknown as { city?: string; country?: string } | null;
-    const destination = [supplier?.city, supplier?.country].filter(Boolean).join(", ") || hotel.name;
+    const destination = [hotelLocation.city, hotelLocation.state, hotelLocation.country].filter(Boolean).join(", ") || [supplier?.city, supplier?.country].filter(Boolean).join(", ") || hotel.name;
     const trackingNumber = shortId("HTL-");
     const confirmationToken = randomBytes(24).toString("hex");
     const record = await (await tenantModel(HotelReservation)).create({

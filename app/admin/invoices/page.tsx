@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 
 type Invoice = {
@@ -122,17 +123,17 @@ export default function SubscriptionInvoicesPage() {
           placeholder="Search tenant"
           className="rounded-lg border bg-background px-3 py-2 text-sm"
         />
-        <select value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-lg border bg-background px-3 py-2 text-sm">
+        <Select value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-lg border bg-background px-3 py-2 text-sm">
           <option value="all">All statuses</option>
           <option value="pending">Pending</option>
           <option value="paid">Paid</option>
           <option value="overdue">Overdue</option>
           <option value="cancelled">Cancelled</option>
-        </select>
-        <select value={month} onChange={(event) => setMonth(event.target.value)} className="rounded-lg border bg-background px-3 py-2 text-sm">
+        </Select>
+        <Select value={month} onChange={(event) => setMonth(event.target.value)} className="rounded-lg border bg-background px-3 py-2 text-sm">
           <option value="all">All months</option>
           {months.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
+        </Select>
       </div>
 
       <Card>

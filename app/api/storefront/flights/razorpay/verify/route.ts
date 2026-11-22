@@ -4,6 +4,7 @@ import { getBusiness } from "@/lib/business";
 import { tenantModel } from "@/lib/tenant-db";
 import { verifySignature } from "@/lib/razorpay";
 import FlightBooking from "@/models/FlightBooking";
+import { refreshFlightBookingStatus } from "@/lib/flight-booking-lifecycle";
 
 export async function POST(request: Request) {
   try {
@@ -35,18 +36,19 @@ export async function POST(request: Request) {
     });
     await FlightBookings.collection.updateOne({ _id: booking._id }, { $set: { supplierPaymentResponse: supplierPayment, paymentStatus: "supplier_payment_submitted", updatedAt: new Date() } });
 
-    const latestTui = String(supplierPayment.TUI || booking.supplierTui);
-    let supplierStatus: Record<string, unknown> | null = null;
-    let supplierBooking: Record<string, unknown> | null = null;
     try {
-      supplierStatus = await callBenzyFlight("itinerary-status", { TransactionID: transactionId, TUI: latestTui });
-      supplierBooking = await callBenzyFlight("retrieve-booking", { ReferenceType: "T", TUI: latestTui, ReferenceNumber: String(transactionId) });
-      await FlightBookings.collection.updateOne({ _id: booking._id }, { $set: { supplierStatusResponse: supplierStatus, supplierBookingResponse: supplierBooking, status: "supplier_confirmed", paymentStatus: "paid", updatedAt: new Date() } });
+      const lifecycle = await refreshFlightBookingStatus(FlightBookings.collection, {
+        _id: booking._id,
+        businessId: business._id,
+        transactionId,
+        supplierTui: String(supplierPayment.TUI || booking.supplierTui),
+      });
+      return ok({ supplierPayment, supplierStatus: lifecycle.supplierStatus, supplierBooking: lifecycle.supplierBooking, currentStatus: lifecycle.currentStatus, confirmed: lifecycle.confirmed, processing: !lifecycle.terminal });
     } catch (statusError) {
-      await FlightBookings.collection.updateOne({ _id: booking._id }, { $set: { status: "supplier_payment_pending_status", updatedAt: new Date() } });
+      await FlightBookings.collection.updateOne({ _id: booking._id }, { $set: { status: "supplier_booking_in_progress", paymentStatus: "supplier_payment_submitted", updatedAt: new Date() } });
       console.error("[flights] supplier booking status check failed", statusError instanceof Error ? statusError.message : statusError);
+      return ok({ supplierPayment, currentStatus: "Booking in Progress", confirmed: false, processing: true });
     }
-    return ok({ supplierPayment, supplierStatus, supplierBooking, confirmed: Boolean(supplierStatus && supplierBooking) });
   } catch (error) {
     // Razorpay has already captured the customer payment at this point. Keep
     // the stored payment reference so operations can retry StartPay/refund.

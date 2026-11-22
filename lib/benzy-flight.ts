@@ -20,6 +20,17 @@ function safeSupplierLog(value: unknown): unknown {
   ]));
 }
 
+function safeHeaders(headers: Record<string, string>) {
+  return Object.fromEntries(Object.entries(headers).map(([key, value]) => [
+    key,
+    /authorization|token|cookie|apikey|secret|password/i.test(key) ? "[redacted]" : value,
+  ]));
+}
+
+function logSupplierCall(stage: "request" | "response" | "error", label: string, details: Record<string, unknown>) {
+  console.info(`[benzy:${label}] ${stage}`, JSON.stringify(safeSupplierLog(details)));
+}
+
 async function config() {
   const credential = (await getBusinessCredentials()).find((item) => item.platform === "FLIGHT_API");
   if (!credential?.apikey || !credential.secretKey || !credential.name) throw new Error("Configure the Benzy flight API credentials first");
@@ -32,10 +43,14 @@ async function getToken(): Promise<Signature> {
   const { credential, signatureUrl } = await config();
   const cacheKey = `${credential.name}:${credential.apikey}`;
   if (tokenCache?.business === cacheKey && tokenCache.expiresAt > Date.now()) return tokenCache.value;
-  const response = await fetch(signatureUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ MerchantID: credential.merchantId || "300", ApiKey: credential.apikey, ClientID: credential.name, Password: credential.secretKey, AgentCode: "", BrowserKey: credential.browserKey || "", Key: credential.signatureKey || "" }), cache: "no-store" });
+  const payload = { MerchantID: credential.merchantId || "300", ApiKey: credential.apikey, ClientID: credential.name, Password: credential.secretKey, AgentCode: "", BrowserKey: credential.browserKey || "", Key: credential.signatureKey || "" };
+  const requestHeaders = { "Content-Type": "application/json" };
+  logSupplierCall("request", "signature", { url: signatureUrl, headers: safeHeaders(requestHeaders), payload });
+  const response = await fetch(signatureUrl, { method: "POST", headers: requestHeaders, body: JSON.stringify(payload), cache: "no-store" });
   const raw = await response.text();
   let body: Json;
   try { body = JSON.parse(raw) as Json; } catch { throw new Error(`Benzy signature service returned a non-JSON response (${response.status})`); }
+  logSupplierCall("response", "signature", { url: signatureUrl, status: response.status, response: body });
   if (!response.ok) throw new Error(String(body.message || "Unable to generate flight API token"));
   const nested = body.data as Json | undefined;
   const token = [body.token, body.Token, body.access_token, nested?.token, nested?.Token].find((item): item is string => typeof item === "string" && item.length > 0);
@@ -47,10 +62,13 @@ async function getToken(): Promise<Signature> {
 }
 
 async function benzyJson(url: string, token: string, payload: Json, label: string) {
-  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: token }, body: JSON.stringify(payload), cache: "no-store" });
+  const requestHeaders = { "Content-Type": "application/json", Authorization: token };
+  logSupplierCall("request", label, { url, headers: safeHeaders(requestHeaders), payload });
+  const response = await fetch(url, { method: "POST", headers: requestHeaders, body: JSON.stringify(payload), cache: "no-store" });
   const raw = await response.text();
   let body: Json;
-  try { body = JSON.parse(raw) as Json; } catch { throw new Error(`${label} returned a non-JSON response (${response.status})`); }
+  try { body = JSON.parse(raw) as Json; } catch { logSupplierCall("error", label, { url, status: response.status, response: raw.slice(0, 2_000) }); throw new Error(`${label} returned a non-JSON response (${response.status})`); }
+  logSupplierCall(response.ok && (!body.Code || String(body.Code) === "200") ? "response" : "error", label, { url, status: response.status, response: body });
   if (!response.ok || (body.Code && String(body.Code) !== "200")) throw new Error(String(body.message || body.Msg || `${label} failed`));
   return body;
 }

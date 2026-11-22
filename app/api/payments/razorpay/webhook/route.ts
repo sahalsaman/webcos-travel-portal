@@ -8,6 +8,7 @@ import Payment from "@/models/Payment";
 import FlightBooking from "@/models/FlightBooking";
 import Trip from "@/models/Trip";
 import { callBenzyFlight } from "@/lib/benzy-flight";
+import { refreshFlightBookingStatus } from "@/lib/flight-booking-lifecycle";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { sendBookingWhatsApp } from "@/lib/wabis";
 
@@ -42,11 +43,14 @@ export async function POST(request: Request) {
       if (!claimed) return NextResponse.json({ success: true, processing: true });
       try {
         const supplierPayment = await callBenzyFlight("start-pay", { TransactionID: claimed.transactionId, PaymentAmount: 0, NetAmount: Number(claimed.amount), TUI: claimed.supplierTui, Hold: false, Promo: null, PaymentType: "", BankCode: "", GateWayCode: "", MerchantID: "", PaymentCharge: 0, ReleaseDate: "", OnlinePayment: false, DepositPayment: true, Card: { Number: "", Expiry: "", CVV: "", CHName: "", Address: "", City: "", State: "", Country: "", PIN: "", International: false, SaveCard: false, FName: "", LName: "", EMIMonths: "0" }, VPA: "", CardAlias: "", QuickPay: null, RMSSignature: "", TargetCurrency: "", TargetAmount: 0, ServiceType: "ITI" });
-        const latestTui = String(supplierPayment.TUI || claimed.supplierTui);
-        const supplierStatus = await callBenzyFlight("itinerary-status", { TransactionID: claimed.transactionId, TUI: latestTui });
-        const supplierBooking = await callBenzyFlight("retrieve-booking", { ReferenceType: "T", TUI: latestTui, ReferenceNumber: String(claimed.transactionId) });
-        claimed.supplierPaymentResponse = supplierPayment; claimed.supplierStatusResponse = supplierStatus; claimed.supplierBookingResponse = supplierBooking; claimed.status = "supplier_confirmed"; claimed.paymentStatus = "paid"; await claimed.save();
-      } catch (flightError) { claimed.status = "supplier_payment_pending_status"; await claimed.save(); console.error("[razorpay-webhook] flight supplier payment failed", flightError instanceof Error ? flightError.message : flightError); }
+        await FlightBookings.collection.updateOne({ _id: claimed._id }, { $set: { supplierPaymentResponse: supplierPayment, paymentStatus: "supplier_payment_submitted", updatedAt: new Date() } });
+        await refreshFlightBookingStatus(FlightBookings.collection, {
+          _id: claimed._id,
+          businessId: business._id,
+          transactionId: claimed.transactionId,
+          supplierTui: String(supplierPayment.TUI || claimed.supplierTui),
+        });
+      } catch (flightError) { await FlightBookings.collection.updateOne({ _id: claimed._id }, { $set: { status: "supplier_booking_in_progress", paymentStatus: "supplier_payment_submitted", updatedAt: new Date() } }); console.error("[razorpay-webhook] flight supplier payment failed", flightError instanceof Error ? flightError.message : flightError); }
       return NextResponse.json({ success: true });
     }
     if (event.event === "payment.captured") {

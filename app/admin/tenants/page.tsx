@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Pencil, Plus, X } from "lucide-react";
 import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SUBSCRIPTION_PLANS } from "@/lib/constants";
 
@@ -177,20 +178,20 @@ function TenantForm({ mode, tenant, busy, onSubmit, onCancel }: { mode: "invite"
       <Field label="Portal host"><input required name="host" defaultValue={tenant?.hosts[0]} placeholder="portal.example.com" className={inputClassName} /></Field>
       <Field label="Tenant owner"><input required name="adminName" defaultValue={tenant?.owner?.name} className={inputClassName} /></Field>
       <Field label="Owner email"><input required name="adminEmail" type="email" defaultValue={tenant?.owner?.email} className={inputClassName} /></Field>
-      <Field label="Owner country code"><select name="adminPhoneCountryCode" defaultValue={tenant?.owner?.countryCode || "+91"} className={inputClassName}><option value="+91">+91 India</option><option value="+1">+1 USA / Canada</option><option value="+44">+44 United Kingdom</option><option value="+971">+971 UAE</option></select></Field>
+      <Field label="Owner country code"><Select name="adminPhoneCountryCode" defaultValue={tenant?.owner?.countryCode || "+91"} className={inputClassName}><option value="+91">+91 India</option><option value="+1">+1 USA / Canada</option><option value="+44">+44 United Kingdom</option><option value="+971">+971 UAE</option></Select></Field>
       <Field label="Owner phone"><input required name="adminPhone" type="tel" defaultValue={tenant?.owner?.phone} className={inputClassName} /></Field>
       {invite && <>
         <Field label="Temporary password"><input required name="adminPassword" type="password" minLength={12} className={inputClassName} /></Field>
       </>}
-      <Field label="Subscription plan"><select name="plan" defaultValue={tenant?.subscription?.plan || "basic"} className={inputClassName}>{SUBSCRIPTION_PLANS.map((plan) => <option key={plan.plan} value={plan.plan}>{plan.label} — ₹{plan.price}/month</option>)}</select></Field>
-      <Field label="Business currency"><select name="currency" defaultValue={tenant?.currency || "INR"} className={inputClassName}><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound Sterling</option></select></Field>
+      <Field label="Subscription plan"><Select name="plan" defaultValue={tenant?.subscription?.plan || "basic"} className={inputClassName}>{SUBSCRIPTION_PLANS.map((plan) => <option key={plan.plan} value={plan.plan}>{plan.label} — ₹{plan.price}/month</option>)}</Select></Field>
+      <Field label="Business currency"><Select name="currency" defaultValue={tenant?.currency || "INR"} className={inputClassName}><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound Sterling</option></Select></Field>
       <Field label="Setup amount"><input name="setupFee" type="number" min="0" defaultValue={tenant?.subscription?.setupFee ?? SUBSCRIPTION_PLANS[0].setupFee} className={inputClassName} /></Field>
       <Field label="Setup amount paid"><input name="setupPaidAmount" type="number" min="0" defaultValue={tenant?.subscription?.setupPaidAmount ?? 0} className={inputClassName} /></Field>
       {!invite && <Field label="Subscription starts on"><input name="startedAt" type="date" defaultValue={dateInput(tenant?.subscription?.startedAt)} className={inputClassName} /></Field>}
       <Field label="Brand colour"><input name="primaryColor" type="color" defaultValue={tenant?.primaryColor || "#0060e6"} className="mt-1 block h-11 w-full rounded-lg border bg-background p-1" /></Field>
 
       {!invite && <>
-        <Field label="Portal status"><select name="status" defaultValue={tenant?.status} className={inputClassName}><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+        <Field label="Portal status"><Select name="status" defaultValue={tenant?.status} className={inputClassName}><option value="active">Active</option><option value="suspended">Suspended</option></Select></Field>
         <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
           <p className="font-semibold text-amber-950">Reset tenant owner password</p>
           <p className="mt-1 text-xs text-amber-900">Enter both fields only when resetting access. There is no temporary password field when editing.</p>
