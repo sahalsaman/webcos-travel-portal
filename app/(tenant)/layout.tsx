@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { BusinessBrand } from "@/components/business-brand";
-import { getBrand } from "@/lib/business";
+import { getBrand, getBusiness } from "@/lib/business";
 import { requireTenantPortalAccess } from "@/lib/session";
 import { RoleShell } from "@/components/dashboard/role-shell";
 import { CurrencyProvider } from "@/components/currency/currency-provider";
@@ -13,11 +13,12 @@ export default async function TenantLayout({
 }) {
   const { user, accessPages } = await requireTenantPortalAccess();
   const role = user.role === "tenant_employee" ? "tenant_employee" : "tenant";
-  const settings = await getSettings();
+  const [settings, business] = await Promise.all([getSettings(), getBusiness()]);
   return (
     <BusinessBrand brand={await getBrand()}><CurrencyProvider initialCurrency={settings.currency} amountsAreInCurrency><RoleShell
       role={role}
       accessPages={accessPages}
+      featureAccess={business.featureAccess}
       user={{ name: user.name, email: user.email, image: user.image }}
     >
       {children}

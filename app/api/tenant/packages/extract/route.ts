@@ -42,6 +42,21 @@ function packageImage(searchable: string) {
   const key = (Object.keys(DESTINATION_IMAGE_ALIASES).find((item) => searchable.includes(item)) ? DESTINATION_IMAGE_ALIASES[Object.keys(DESTINATION_IMAGE_ALIASES).find((item) => searchable.includes(item))!] : undefined) ?? (Object.keys(UNSPLASH_IMAGES).filter((item) => item !== "default") as Array<keyof typeof UNSPLASH_IMAGES>).find((item) => searchable.includes(item));
   return [UNSPLASH_IMAGES[key ?? "default"]];
 }
+async function promptImage(query: string) {
+  const accessKey = process.env.UNSPLASH_ACCESS_KEY?.trim();
+  if (!accessKey || !query) return null;
+  try {
+    const response = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(query.slice(0, 160))}&orientation=landscape&per_page=1`, {
+      headers: { Authorization: `Client-ID ${accessKey}` },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json() as { results?: Array<{ urls?: { regular?: string } }> };
+    return data.results?.[0]?.urls?.regular ?? null;
+  } catch {
+    return null;
+  }
+}
 function suggestionList(value: unknown) { return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object").map((item) => ({ name: string(item.name) || string(item.title), description: string(item.description), location: string(item.location) || string(item.destination) })).filter((item) => item.name) : []; }
 function itinerary(value: unknown) {
   if (!Array.isArray(value)) return [];
@@ -68,18 +83,20 @@ function services(value: unknown): PackageService[] {
   return Array.from(new Set(list(value).map((item) => item.toLowerCase().replace(/[_-]/g, " ").replace(/\s+/g, " ").trim()).map((item) => aliases[item] ?? item.replace(/\s+/g, "-") as PackageService).filter((item): item is PackageService => (PACKAGE_SERVICES as readonly string[]).includes(item))));
 }
 
-function normalize(data: Record<string, unknown>) {
+async function normalize(data: Record<string, unknown>, imageContext = "") {
   const destinations = suggestionList(data.destinations);
   const itineraryDays = itinerary(data.itinerary);
   const destination = string(data.destination) || string(data.location) || destinations[0]?.location || destinations[0]?.name || "";
   const durationDays = number(data.durationDays ?? data.duration ?? data.days) || itineraryDays.length || 1;
+  const imageQuery = [destination, string(data.country), imageContext].filter(Boolean).join(" ");
+  const image = await promptImage(imageQuery);
   return {
     title: string(data.title) || string(data.packageName) || (destination ? `${destination} Getaway` : ""), destination, country: string(data.country) || "India",
     durationDays, basePrice: number(data.basePrice ?? data.price ?? data.sellingPrice), description: string(data.description),
     inclusions: list(data.inclusions), exclusions: list(data.exclusions), itinerary: itineraryDays,
     pickupLocation: string(data.pickupLocation), departureCities: list(data.departureCities), category: string(data.category) || "Holiday Package",
     packageType: string(data.packageType) || "Standard", climate: climate(data.climate), tags: list(data.tags),
-    images: packageImage(`${string(data.title)} ${destination} ${string(data.country)}`.toLowerCase()), includedServices: services(data.includedServices), fixedPrice: Boolean(data.fixedPrice), featured: Boolean(data.featured),
+    images: image ? [image] : packageImage(`${string(data.title)} ${destination} ${string(data.country)} ${imageContext}`.toLowerCase()), includedServices: services(data.includedServices), fixedPrice: Boolean(data.fixedPrice), featured: Boolean(data.featured),
     suggestions: { destinations, hotels: suggestionList(data.hotels), transportation: suggestionList(data.transportation), activities: suggestionList(data.activities) },
   };
 }
@@ -136,7 +153,7 @@ Rules: Do not invent facts. Use an empty string, 0, or [] when unavailable. Conv
     } catch {
       return fail("Gemini returned package details in an unreadable format. Please try again.", 502);
     }
-    return ok(normalize(parsed));
+    return ok(await normalize(parsed, promptValue));
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") return fail("Gemini took too long to respond. Please try again with a shorter prompt or a smaller file.", 504);
     return handleError(error);

@@ -79,17 +79,21 @@ export function RoleShell({
   user,
   children,
   accessPages,
+  featureAccess,
 }: {
   role: "tenant" | "tenant_employee" | "tenant_partner" | "tenant_traveler";
   user: { name?: string | null; email?: string | null; image?: string | null };
   children: React.ReactNode;
   accessPages?: TenantPortalPageKey[];
+  featureAccess?: Record<string, boolean | undefined>;
 }) {
   const cfg = role === "tenant_employee" ? NAVS.tenant : NAVS[role];
   const allowed = accessPages ? new Set(accessPages) : null;
+  const featureKeyForNav: Record<string, string> = { dashboard: "dashboard", ai: "AiAssistant", lms: "bookingsLms", users: "bookingsLms", inventory: "Inventory", hrm: "hrm", finance: "finance", reputation: "orm", reports: "reports", campaigns: "marketingCampaigns", settings: "settings" };
+  const featureItems = featureAccess ? cfg.items.filter((item) => !item.accessKey || featureAccess[featureKeyForNav[item.accessKey]] !== false) : cfg.items;
   const items = allowed
-    ? cfg.items.filter((item) => !item.accessKey || allowed.has(item.accessKey as TenantPortalPageKey))
-    : cfg.items;
+    ? featureItems.filter((item) => !item.accessKey || allowed.has(item.accessKey as TenantPortalPageKey))
+    : featureItems;
 
   return (
     <DashboardShell nav={items} user={user}>

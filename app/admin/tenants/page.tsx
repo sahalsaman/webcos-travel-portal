@@ -19,8 +19,13 @@ type Tenant = {
   owner?: { name: string; email: string; phone?: string; countryCode?: string };
   currency?: string;
   subscription?: { plan: string; amount: number; setupFee?: number; setupPaidAmount?: number; startedAt?: string };
+  featureAccess?: Record<string, boolean>;
   createdAt?: string;
 };
+const TENANT_FEATURES = [
+  ["dashboard", "Dashboard"], ["AiAssistant", "AI Assistant"], ["bookingsLms", "Bookings & LMS"], ["Inventory", "Inventory"], ["hrm", "HRM"], ["finance", "Finance"], ["orm", "ORM"], ["reports", "Reports"], ["marketingCampaigns", "Marketing campaigns"], ["settings", "Settings"],
+] as const;
+const featureAccessFromForm = (form: FormData) => Object.fromEntries(TENANT_FEATURES.map(([key]) => [key, form.get(`feature-${key}`) === "on"]));
 
 const inputClassName = "mt-1 w-full rounded-lg border bg-background p-2.5";
 const date = (value?: string) => value ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value)) : "—";
@@ -63,7 +68,7 @@ export default function TenantsPage() {
       await request("/api/platform/businesses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))),
+        body: JSON.stringify({ ...Object.fromEntries(new FormData(event.currentTarget)), featureAccess: featureAccessFromForm(new FormData(event.currentTarget)) }),
       });
       setInviteOpen(false);
       await load();
@@ -97,6 +102,7 @@ export default function TenantsPage() {
           currency: form.get("currency"),
           primaryColor: form.get("primaryColor"),
           status: form.get("status"),
+          featureAccess: featureAccessFromForm(form),
           subscription: {
             plan: form.get("plan"),
             setupFee: Number(form.get("setupFee") || 0),
@@ -189,6 +195,7 @@ function TenantForm({ mode, tenant, busy, onSubmit, onCancel }: { mode: "invite"
       <Field label="Setup amount paid"><input name="setupPaidAmount" type="number" min="0" defaultValue={tenant?.subscription?.setupPaidAmount ?? 0} className={inputClassName} /></Field>
       {!invite && <Field label="Subscription starts on"><input name="startedAt" type="date" defaultValue={dateInput(tenant?.subscription?.startedAt)} className={inputClassName} /></Field>}
       <Field label="Brand colour"><input name="primaryColor" type="color" defaultValue={tenant?.primaryColor || "#0060e6"} className="mt-1 block h-11 w-full rounded-lg border bg-background p-1" /></Field>
+      <fieldset className="rounded-xl border p-4 sm:col-span-2"><legend className="px-1 text-sm font-semibold">Tenant feature access</legend><p className="mb-3 text-xs text-muted-foreground">Only enabled features are shown in this tenant’s navigation.</p><div className="grid gap-2 sm:grid-cols-2">{TENANT_FEATURES.map(([key, label]) => <label key={key} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><input type="checkbox" name={`feature-${key}`} defaultChecked={tenant?.featureAccess?.[key] ?? true} className="size-4 accent-[var(--primary)]" />{label}</label>)}</div></fieldset>
 
       {!invite && <>
         <Field label="Portal status"><Select name="status" defaultValue={tenant?.status} className={inputClassName}><option value="active">Active</option><option value="suspended">Suspended</option></Select></Field>

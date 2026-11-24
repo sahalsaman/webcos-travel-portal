@@ -10,6 +10,7 @@ import { handleError, ok, fail } from "@/lib/api";
 import User from "@/models/User";
 import { SUBSCRIPTION_PLANS } from "@/lib/constants";
 const planNames = SUBSCRIPTION_PLANS.map((plan) => plan.plan) as [string, ...string[]];
+const featureAccessSchema = z.object({ dashboard: z.boolean(), AiAssistant: z.boolean(), bookingsLms: z.boolean(), Inventory: z.boolean(), hrm: z.boolean(), finance: z.boolean(), orm: z.boolean(), reports: z.boolean(), marketingCampaigns: z.boolean(), settings: z.boolean() });
 const schema = z.object({
   name: z.string().trim().min(2).max(100),
   slug: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/),
@@ -20,6 +21,7 @@ const schema = z.object({
   adminName: z.string().trim().min(2), adminEmail: z.email().toLowerCase(), adminPhoneCountryCode: z.string().trim().default("+91"), adminPhone: z.string().trim().min(7), adminPassword: z.string().min(12).max(128),
   currency: z.string().trim().length(3).default("INR"),
   plan: z.enum(planNames).default("basic"), monthlyAmount: z.coerce.number().nonnegative().optional(), setupFee: z.coerce.number().nonnegative().optional(), setupPaidAmount: z.coerce.number().nonnegative().optional(),
+  featureAccess: featureAccessSchema.default({ dashboard: true, AiAssistant: true, bookingsLms: true, Inventory: true, hrm: true, finance: true, orm: true, reports: true, marketingCampaigns: true, settings: true }),
 });
 export async function GET() {
   try {
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     const setupFee = input.setupFee ?? selectedPlan.setupFee;
     const setupPaidAmount = Math.min(input.setupPaidAmount ?? 0, setupFee);
     const ownerId = new mongoose.Types.ObjectId();
-    const business = await model.create({ name: input.name, slug: input.slug, hosts: [input.host], siteUrl: input.siteUrl, ownerId, businessEmail: input.adminEmail, currency: input.currency.toUpperCase(), logoUrl: input.logoUrl, primaryColor: input.primaryColor, status: "suspended", subscription: { plan: selectedPlan.plan, status: "trial", amount: input.monthlyAmount ?? selectedPlan.price, setupFee, setupPaidAmount, setupPaidAt: setupPaidAmount ? new Date() : null, currency: input.currency.toUpperCase(), renewsAt: null } });
+    const business = await model.create({ name: input.name, slug: input.slug, hosts: [input.host], siteUrl: input.siteUrl, ownerId, businessEmail: input.adminEmail, currency: input.currency.toUpperCase(), logoUrl: input.logoUrl, primaryColor: input.primaryColor, featureAccess: input.featureAccess, status: "suspended", subscription: { plan: selectedPlan.plan, status: "trial", amount: input.monthlyAmount ?? selectedPlan.price, setupFee, setupPaidAmount, setupPaidAt: setupPaidAmount ? new Date() : null, currency: input.currency.toUpperCase(), renewsAt: null } });
     const db = mongoose.connection.useDb(configuredTenantDatabase(), { useCache: true });
     const users = db.model("User", User.schema);
     await users.init();
@@ -73,6 +75,7 @@ export async function PATCH(request: Request) {
       adminName: z.string().trim().min(2).optional(),
       adminEmail: z.email().toLowerCase().optional(), adminPhoneCountryCode: z.string().trim().optional(), adminPhone: z.string().trim().min(7).optional(), currency: z.string().trim().length(3).optional(),
       primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+      featureAccess: featureAccessSchema.optional(),
       status: z.enum(["active", "suspended"]).optional(),
       adminPassword: z.string().min(1).optional(),
       tenantNewPassword: z.string().min(12).max(128).optional(),
@@ -84,7 +87,7 @@ export async function PATCH(request: Request) {
         startedAt: z.coerce.date().nullable().optional(),
       }).optional(),
     }).superRefine((value, ctx) => {
-      if (!value.name && !value.slug && !value.host && !value.siteUrl && !value.adminName && !value.adminEmail && !value.adminPhone && !value.currency && !value.primaryColor && !value.status && !value.subscription && !value.tenantNewPassword) ctx.addIssue({ code: "custom", message: "Add at least one update" });
+      if (!value.name && !value.slug && !value.host && !value.siteUrl && !value.adminName && !value.adminEmail && !value.adminPhone && !value.currency && !value.primaryColor && !value.status && !value.subscription && !value.featureAccess && !value.tenantNewPassword) ctx.addIssue({ code: "custom", message: "Add at least one update" });
       if (Boolean(value.adminPassword) !== Boolean(value.tenantNewPassword)) ctx.addIssue({ code: "custom", message: "Enter both passwords to reset tenant access" });
     }).parse(await request.json());
     const model = await businessModel();
@@ -132,6 +135,7 @@ export async function PATCH(request: Request) {
       update["subscription.currency"] = input.currency.toUpperCase();
     }
     if (input.primaryColor) update.primaryColor = input.primaryColor;
+    if (input.featureAccess) update.featureAccess = input.featureAccess;
     if (input.status) update.status = input.status;
     if (input.subscription) {
       const subscription = input.subscription;

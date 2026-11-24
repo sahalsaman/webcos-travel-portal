@@ -52,6 +52,18 @@ const BusinessSchema = new Schema({
     startedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
   },
+  featureAccess: {
+    dashboard: { type: Boolean, default: true },
+    AiAssistant: { type: Boolean, default: true },
+    bookingsLms: { type: Boolean, default: true },
+    Inventory: { type: Boolean, default: true },
+    hrm: { type: Boolean, default: true },
+    finance: { type: Boolean, default: true },
+    orm: { type: Boolean, default: true },  
+    reports: { type: Boolean, default: true },
+    marketingCampaigns: { type: Boolean, default: true },
+    settings: { type: Boolean, default: true },
+  }
 }, { timestamps: true });
 
 export type BusinessDoc = InferSchemaType<typeof BusinessSchema> & { _id: string };
