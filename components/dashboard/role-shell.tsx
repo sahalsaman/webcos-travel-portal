@@ -21,38 +21,37 @@ import {
   Plane,
 } from "lucide-react";
 import { DashboardShell, type NavItem } from "@/components/dashboard/shell";
-import type { TenantPortalPageKey } from "@/lib/constants";
+import { hasTenantPortalPageAccess, type TenantPortalPageKey } from "@/lib/constants";
 
 const NAVS: Record<string, { label: string; items: NavItem[] }> = {
   tenant: {
     label: "Tenant portal",
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard, accessKey: "dashboard" },
-      { href: "/ai", label: "AI Assistant", icon: Stars, accessKey: "ai" },
       { href: "/lms", label: "Bookings & LMS", icon: ContactRound, accessKey: "lms", children: [
-        { href: "/lms/bookings", label: "Bookings", icon: CalendarCheck },
-        { href: "/lms/activity-bookings", label: "Activity Bookings", icon: CalendarCheck },
-        { href: "/lms/leads", label: "Leads", icon: ContactRound },
-        { href: "/lms/quotations", label: "Quotations", icon: FileBarChart },
-        { href: "/lms/flight-bookings", label: "Flight Bookings", icon: Plane },
-        { href: "/lms/tickets", label: "Tickets", icon: CalendarCheck },
-        { href: "/lms/hotels", label: "Hotel Reservations", icon: CalendarCheck },
-        { href: "/lms/visas", label: "Visa Tracking", icon: CalendarCheck },
+        { href: "/lms/bookings", label: "Bookings", icon: CalendarCheck, accessKey: "lmsBookings" },
+        { href: "/lms/activity-bookings", label: "Activity Bookings", icon: CalendarCheck, accessKey: "lmsActivityBookings" },
+        { href: "/lms/leads", label: "Leads", icon: ContactRound, accessKey: "lmsLeads" },
+        { href: "/lms/quotations", label: "Quotations", icon: FileBarChart, accessKey: "lmsQuotations" },
+        { href: "/lms/flight-bookings", label: "Flight Bookings", icon: Plane, accessKey: "lmsFlightBookings" },
+        { href: "/lms/tickets", label: "Tickets", icon: CalendarCheck, accessKey: "lmsTickets" },
+        { href: "/lms/hotels", label: "Hotel Reservations", icon: CalendarCheck, accessKey: "lmsHotels" },
+        { href: "/lms/visas", label: "Visa Tracking", icon: CalendarCheck, accessKey: "lmsVisas" },
       ] },
       { href: "/users", label: "Users", icon: Users, accessKey: "users", children: [
-        { href: "/users/customers", label: "Customers", icon: Users },
-        { href: "/users/partners", label: "Partners", icon: Users },
-        { href: "/users/suppliers", label: "Suppliers", icon: Users },
+        { href: "/users/customers", label: "Customers", icon: Users, accessKey: "usersCustomers" },
+        { href: "/users/partners", label: "Partners", icon: Users, accessKey: "usersPartners" },
+        { href: "/users/suppliers", label: "Suppliers", icon: Users, accessKey: "usersSuppliers" },
       ] },
       { href: "/inventory", label: "Inventory", icon: Boxes, accessKey: "inventory", children: [
-        { href: "/inventory/packages", label: "Packages", icon: Boxes },
-        { href: "/inventory/destinations", label: "Destinations", icon: Compass },
-        { href: "/inventory/activities", label: "Activities", icon: Star },
-        { href: "/inventory/hotels", label: "Hotels", icon: CalendarCheck },
-        { href: "/inventory/vehicles", label: "Transportation", icon: CalendarCheck },
+        { href: "/inventory/packages", label: "Packages", icon: Boxes, accessKey: "inventoryPackages" },
+        { href: "/inventory/destinations", label: "Destinations", icon: Compass, accessKey: "inventoryDestinations" },
+        { href: "/inventory/activities", label: "Activities", icon: Star, accessKey: "inventoryActivities" },
+        { href: "/inventory/hotels", label: "Hotels", icon: CalendarCheck, accessKey: "inventoryHotels" },
+        { href: "/inventory/vehicles", label: "Transportation", icon: CalendarCheck, accessKey: "inventoryVehicles" },
       ] },
       { href: "/hrm", label: "HRM", icon: BriefcaseBusiness, accessKey: "hrm", children: [
-        { href: "/hrm", label: "Dashboard", icon: LayoutDashboard, exact: true },
+        { href: "/hrm", label: "Overview", icon: LayoutDashboard, exact: true },
         { href: "/hrm/tasks", label: "Tasks", icon: CalendarCheck },
         { href: "/hrm/attendance", label: "Attendance", icon: CalendarCheck },
         { href: "/hrm/leaves", label: "Leave", icon: CalendarCheck },
@@ -60,7 +59,7 @@ const NAVS: Record<string, { label: string; items: NavItem[] }> = {
         { href: "/hrm/employees", label: "Employees", icon: Users },
       ] },
       { href: "/finance", label: "Finance", icon: Wallet, accessKey: "finance", children: [
-        { href: "/finance/dashboard", label: "Dashboard", icon: LayoutDashboard },
+        { href: "/finance", label: "Overview", icon: LayoutDashboard },
         { href: "/finance/earnings", label: "Earnings", icon: Wallet },
         { href: "/finance/expenses", label: "Expenses", icon: Wallet },
         { href: "/finance/invoices", label: "Invoices", icon: FileBarChart },
@@ -88,12 +87,15 @@ export function RoleShell({
   featureAccess?: Record<string, boolean | undefined>;
 }) {
   const cfg = role === "tenant_employee" ? NAVS.tenant : NAVS[role];
-  const allowed = accessPages ? new Set(accessPages) : null;
+  const allowed = accessPages ?? null;
   const featureKeyForNav: Record<string, string> = { dashboard: "dashboard", ai: "AiAssistant", lms: "bookingsLms", users: "bookingsLms", inventory: "Inventory", hrm: "hrm", finance: "finance", reputation: "orm", reports: "reports", campaigns: "marketingCampaigns", settings: "settings" };
   const featureItems = featureAccess ? cfg.items.filter((item) => !item.accessKey || featureAccess[featureKeyForNav[item.accessKey]] !== false) : cfg.items;
-  const items = allowed
-    ? featureItems.filter((item) => !item.accessKey || allowed.has(item.accessKey as TenantPortalPageKey))
-    : featureItems;
+  const canAccess = (key?: string) => !allowed || !key || hasTenantPortalPageAccess(allowed, key as TenantPortalPageKey);
+  const items = featureItems.flatMap((item) => {
+    if (!item.children) return canAccess(item.accessKey) ? [item] : [];
+    const children = canAccess(item.accessKey) ? item.children : item.children.filter((child) => canAccess(child.accessKey));
+    return children.length ? [{ ...item, children }] : [];
+  });
 
   return (
     <DashboardShell nav={items} user={user}>

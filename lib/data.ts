@@ -309,7 +309,7 @@ export async function getTripsByCategory(category: string, limit = 4) {
 export async function getDirectBookingHotels() {
   return safe(async () => {
     const items = await (await tenantModel(Hotel))
-      .find({ directHotelBooking: true })
+      .find({ directHotelBooking: true, status: { $ne: "inactive" } })
       .populate("supplier", "companyName city country")
       .sort({ createdAt: -1 })
       .lean();

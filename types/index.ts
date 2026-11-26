@@ -268,7 +268,10 @@ export interface InventoryAssetDTO {
   name: string;
   vehicleType?: string;
   image: string;
+  images?: string[];
   description: string;
+  status?: "active" | "inactive";
+  propertyHighlights?: string[];
   country?: string;
   state?: string;
   city?: string;

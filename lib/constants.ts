@@ -70,11 +70,26 @@ export const HR_TASK_STATUSES = ["todo", "in_progress", "blocked", "completed", 
 
 export const TENANT_PORTAL_PAGES = [
   { key: "dashboard", label: "Dashboard", href: "/" },
-  { key: "ai", label: "AI Assistant", href: "/ai" },
   { key: "lms", label: "Bookings & LMS", href: "/lms" },
+  { key: "lmsBookings", label: "Bookings", href: "/lms/bookings", parent: "lms" },
+  { key: "lmsActivityBookings", label: "Activity Bookings", href: "/lms/activity-bookings", parent: "lms" },
+  { key: "lmsLeads", label: "Leads", href: "/lms/leads", parent: "lms" },
+  { key: "lmsQuotations", label: "Quotations", href: "/lms/quotations", parent: "lms" },
+  { key: "lmsFlightBookings", label: "Flight Bookings", href: "/lms/flight-bookings", parent: "lms" },
+  { key: "lmsTickets", label: "Tickets", href: "/lms/tickets", parent: "lms" },
+  { key: "lmsHotels", label: "Hotel Reservations", href: "/lms/hotels", parent: "lms" },
+  { key: "lmsVisas", label: "Visa Tracking", href: "/lms/visas", parent: "lms" },
   { key: "hrm", label: "HRM", href: "/hrm" },
   { key: "users", label: "Users", href: "/users" },
+  { key: "usersCustomers", label: "Customers", href: "/users/customers", parent: "users" },
+  { key: "usersPartners", label: "Partners", href: "/users/partners", parent: "users" },
+  { key: "usersSuppliers", label: "Suppliers", href: "/users/suppliers", parent: "users" },
   { key: "inventory", label: "Inventory", href: "/inventory" },
+  { key: "inventoryPackages", label: "Packages", href: "/inventory/packages", parent: "inventory" },
+  { key: "inventoryDestinations", label: "Destinations", href: "/inventory/destinations", parent: "inventory" },
+  { key: "inventoryActivities", label: "Activities", href: "/inventory/activities", parent: "inventory" },
+  { key: "inventoryHotels", label: "Hotels", href: "/inventory/hotels", parent: "inventory" },
+  { key: "inventoryVehicles", label: "Transportation", href: "/inventory/vehicles", parent: "inventory" },
   { key: "finance", label: "Finance", href: "/finance" },
   { key: "reputation", label: "ORM", href: "/reputation" },
   { key: "reports", label: "Reports", href: "/reports" },
@@ -83,6 +98,13 @@ export const TENANT_PORTAL_PAGES = [
 ] as const;
 export type TenantPortalPageKey = (typeof TENANT_PORTAL_PAGES)[number]["key"];
 export const TENANT_PORTAL_PAGE_KEYS = TENANT_PORTAL_PAGES.map((page) => page.key) as [TenantPortalPageKey, ...TenantPortalPageKey[]];
+
+export function hasTenantPortalPageAccess(accessPages: readonly TenantPortalPageKey[], page: TenantPortalPageKey) {
+  if (accessPages.includes(page)) return true;
+  const entry = TENANT_PORTAL_PAGES.find((item) => item.key === page);
+  const parent = entry && "parent" in entry ? entry.parent : undefined;
+  return Boolean(parent && accessPages.includes(parent as TenantPortalPageKey));
+}
 
 export function tenantPortalPageKeyForPath(pathname: string) {
   const cleanPath = pathname.split("?")[0] || "/";

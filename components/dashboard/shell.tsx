@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { ChevronDown, Menu, X, LogOut, ExternalLink, type LucideIcon } from "lucide-react";
+import { ChevronDown, Menu, X, LogOut, ExternalLink, type LucideIcon, Stars } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -94,6 +94,7 @@ export function DashboardShell({
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-card/80 px-4 backdrop-blur sm:px-6">
+        
           <Button
             variant="ghost"
             size="icon"
@@ -104,6 +105,16 @@ export function DashboardShell({
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </Button>
           <div className="ml-auto flex items-center gap-3">
+            <Button
+              asChild
+              className="group relative h-10 overflow-hidden rounded-full border-0 bg-gradient-to-r from-sky-500 via-blue-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-[0_0_0_4px_rgba(96,165,250,0.16),0_8px_20px_rgba(79,70,229,0.28)] transition-all duration-300 hover:-translate-y-0.5 hover:from-sky-500 hover:via-blue-600 hover:to-fuchsia-600 hover:shadow-[0_0_0_5px_rgba(139,92,246,0.18),0_12px_24px_rgba(79,70,229,0.38)] focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2"
+            >
+              <Link href="/ai">
+                <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(255,255,255,0.45),transparent_28%)]" />
+                <Stars className="relative size-4 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
+                <span className="relative">AI Assistance</span>
+              </Link>
+            </Button>
             <NotificationMenu />
             <ThemeToggle />
             <div className="flex items-center gap-2">

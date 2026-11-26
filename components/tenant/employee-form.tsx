@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneNumberField } from "@/components/ui/phone-number-field";
-import { TENANT_PORTAL_PAGES, EMPLOYEE_STATUSES, suggestedEmployeePortalPages, type TenantPortalPageKey } from "@/lib/constants";
+import { EMPLOYEE_STATUSES, suggestedEmployeePortalPages, type TenantPortalPageKey } from "@/lib/constants";
 import type { EmployeeDTO } from "@/types";
 
 function toDateInput(value?: string) {
@@ -20,6 +20,13 @@ function toDateInput(value?: string) {
 function RequiredMark() {
   return <span className="text-destructive">*</span>;
 }
+
+const ACCESS_GROUPS: Array<{ key: TenantPortalPageKey; label: string; children: Array<{ key: TenantPortalPageKey; label: string }> }> = [
+  { key: "lms", label: "Bookings & LMS", children: [{ key: "lmsBookings", label: "Bookings" }, { key: "lmsActivityBookings", label: "Activity bookings" }, { key: "lmsLeads", label: "Leads" }, { key: "lmsQuotations", label: "Quotations" }, { key: "lmsFlightBookings", label: "Flight bookings" }, { key: "lmsTickets", label: "Tickets" }, { key: "lmsHotels", label: "Hotel reservations" }, { key: "lmsVisas", label: "Visa tracking" }] },
+  { key: "users", label: "Users", children: [{ key: "usersCustomers", label: "Customers" }, { key: "usersPartners", label: "Partners" }, { key: "usersSuppliers", label: "Suppliers" }] },
+  { key: "inventory", label: "Inventory", children: [{ key: "inventoryPackages", label: "Packages" }, { key: "inventoryDestinations", label: "Destinations" }, { key: "inventoryActivities", label: "Activities" }, { key: "inventoryHotels", label: "Hotels" }, { key: "inventoryVehicles", label: "Transportation" }] },
+];
+const DIRECT_PAGES: Array<{ key: TenantPortalPageKey; label: string }> = [{ key: "dashboard", label: "Dashboard" }, { key: "hrm", label: "HRM" }, { key: "finance", label: "Finance" }, { key: "reputation", label: "ORM" }, { key: "reports", label: "Reports" }, { key: "campaigns", label: "Marketing campaigns" }, { key: "settings", label: "Settings" }];
 
 export function EmployeeForm({ employee, onSaved, onCancel }: { employee?: EmployeeDTO; onSaved?: () => void; onCancel?: () => void }) {
   const router = useRouter();
@@ -57,6 +64,10 @@ export function EmployeeForm({ employee, onSaved, onCancel }: { employee?: Emplo
       else pages.add(page);
       return { ...current, portalPages: [...pages] as TenantPortalPageKey[] };
     });
+  }
+
+  function toggleGroup(page: TenantPortalPageKey) {
+    setForm((current) => ({ ...current, portalPages: current.portalPages.includes(page) ? current.portalPages.filter((item) => item !== page) : [...current.portalPages, page] }));
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -189,18 +200,13 @@ export function EmployeeForm({ employee, onSaved, onCancel }: { employee?: Emplo
                     Suggest from designation
                   </Button>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {TENANT_PORTAL_PAGES.map((page) => (
-                    <label key={page.key} className="flex items-center gap-2 rounded-md border border-border p-3 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={form.portalPages.includes(page.key)}
-                        onChange={() => togglePage(page.key)}
-                        className="size-4 rounded border-input"
-                      />
-                      {page.label}
-                    </label>
-                  ))}
+                <div className="space-y-3">
+                  {ACCESS_GROUPS.map((group) => {
+                    const parentSelected = form.portalPages.includes(group.key);
+                    const selectedChildren = group.children.filter((page) => form.portalPages.includes(page.key)).length;
+                    return <section key={group.key} className="rounded-lg border border-border p-3"><label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={parentSelected} onChange={() => toggleGroup(group.key)} className="size-4 rounded border-input" />{group.label}<span className="ml-auto text-xs font-normal text-muted-foreground">{parentSelected ? "All access" : `${selectedChildren}/${group.children.length} selected`}</span></label><p className="mt-1 text-xs text-muted-foreground">Enable the module for all pages, or select individual pages below.</p><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{group.children.map((page) => <label key={page.key} className="flex items-center gap-2 rounded-md border border-border p-2.5 text-sm"><input type="checkbox" checked={parentSelected || form.portalPages.includes(page.key)} disabled={parentSelected} onChange={() => togglePage(page.key)} className="size-4 rounded border-input" />{page.label}</label>)}</div></section>;
+                  })}
+                  <div className="grid gap-2 sm:grid-cols-3">{DIRECT_PAGES.map((page) => <label key={page.key} className="flex items-center gap-2 rounded-md border border-border p-3 text-sm"><input type="checkbox" checked={form.portalPages.includes(page.key)} onChange={() => togglePage(page.key)} className="size-4 rounded border-input" />{page.label}</label>)}</div>
                 </div>
               </div>
             </>

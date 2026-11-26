@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { connectDB } from "@/lib/db";
-import { TENANT_PORTAL_PAGES, tenantPortalPageKeyForPath, type TenantPortalPageKey, type Role } from "@/lib/constants";
+import { TENANT_PORTAL_PAGES, hasTenantPortalPageAccess, tenantPortalPageKeyForPath, type TenantPortalPageKey, type Role } from "@/lib/constants";
 import Employee from "@/models/Employee";
 
 export interface SessionUser {
@@ -63,8 +63,8 @@ export async function requireTenantPortalAccess() {
 
   const pathname = (await headers()).get("x-portal-pathname") ?? "/";
   const currentPage = tenantPortalPageKeyForPath(pathname);
-  if (!accessPages.includes(currentPage)) {
-    const firstPage = TENANT_PORTAL_PAGES.find((page) => accessPages.includes(page.key));
+  if (!hasTenantPortalPageAccess(accessPages, currentPage)) {
+    const firstPage = TENANT_PORTAL_PAGES.find((page) => hasTenantPortalPageAccess(accessPages, page.key));
     redirect(firstPage?.href ?? "/");
   }
 
