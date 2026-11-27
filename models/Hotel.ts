@@ -35,6 +35,7 @@ const HotelSchema = new Schema({
     reservedRooms: { type: Number, default: 0, min: 0 },
     maintenanceRooms: { type: Number, default: 0, min: 0 },
     price: { type: Number, required: true },
+    seasonalPrices: { type: [{ name: { type: String, required: true }, startDate: { type: String, default: "" }, endDate: { type: String, default: "" }, price: { type: Number, min: 0, required: true }, offerPrice: { type: Number, min: 0, default: 0 }, agentPrice: { type: Number, min: 0, default: 0 }, _id: false }], default: [] },
     agentPrice: { type: Number, default: 0, min: 0 },
     amenities: { type: [String], default: [] },
   }],

@@ -21,6 +21,7 @@ import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { getBusiness } from "@/lib/business";
 import { isFixedDepartureBookingClosed, syncFixedDepartureStatus } from "@/lib/fixed-departure-status";
 import { sendBookingWhatsApp } from "@/lib/wabis";
+import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
 
 export async function POST(request: Request) {
   try {
@@ -61,9 +62,11 @@ export async function POST(request: Request) {
       }
     }
 
+    const bookingDate = body.travelStartDate ? new Date(`${body.travelStartDate}T12:00:00`) : new Date(trip.startDate);
+    const season = activeSeasonPrice(trip.seasonalPrices as SeasonalPrice[] | undefined, bookingDate);
     const settings = await getSettings();
     const breakdown = calculateCommission({
-      basePrice: trip.basePrice,
+      basePrice: season?.displayPrice ?? trip.basePrice,
       commission,
       seats: body.seats,
       config: {

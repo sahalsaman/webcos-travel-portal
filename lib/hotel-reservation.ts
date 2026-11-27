@@ -2,6 +2,7 @@ import { fail } from "@/lib/api";
 import { tenantModel } from "@/lib/tenant-db";
 import Hotel from "@/models/Hotel";
 import HotelReservation from "@/models/HotelReservation";
+import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
 
 type ReservationInput = {
   hotelId: string; roomId: string; rooms: number; guests: number; checkIn: string; checkOut: string; status: string;
@@ -37,11 +38,13 @@ export async function prepareHotelReservation(input: ReservationInput, excludeId
   }
 
   const nights = Math.max(1, Math.ceil((new Date(input.checkOut).getTime() - new Date(input.checkIn).getTime()) / 86_400_000));
+  const season = activeSeasonPrice(room.seasonalPrices as SeasonalPrice[] | undefined, new Date(`${input.checkIn}T12:00:00`));
+  const unitPrice = season?.displayPrice ?? room.price;
   return {
     hotel: hotel._id,
     roomId: room._id,
     hotelName: hotel.name,
     roomType: room.category,
-    amount: room.price * input.rooms * nights * (hotel.additionalTax ? 1 + (hotel.taxPercentage ?? 0) / 100 : 1),
+    amount: unitPrice * input.rooms * nights * (hotel.additionalTax ? 1 + (hotel.taxPercentage ?? 0) / 100 : 1),
   };
 }

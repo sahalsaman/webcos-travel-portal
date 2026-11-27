@@ -62,6 +62,7 @@ const packageOperations = new Set([
   "getTripsByCategory", "getTripBySlug", "getRelatedTrips", "getWhiteLabelTrip",
   "getPartnerStorefront", "getHomeStats", "getSitemapRecords",
 ]);
+const datePricedOperations = new Set([...packageOperations, "getDirectBookingHotels"]);
 
 function agencyDateKey() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -77,7 +78,7 @@ export async function POST(request: Request) {
       // agencies never receive a previously cached storefront response.
       const business = await getBusiness();
       if (packageOperations.has(operation)) await syncFixedDepartureStatuses();
-      const cacheArgs = packageOperations.has(operation) ? [...args, { packageDate: agencyDateKey() }] : args;
+      const cacheArgs = datePricedOperations.has(operation) ? [...args, { packageDate: agencyDateKey() }] : args;
       const cacheKey = storefrontCacheKey(business.slug, operation, cacheArgs);
       const cached = await readPublicCache<unknown>(cacheKey);
       if (cached.hit) return ok(cached.value);

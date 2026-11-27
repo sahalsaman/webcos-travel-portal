@@ -25,8 +25,7 @@ const OFFER_FALLBACK = "https://images.unsplash.com/photo-1476514525535-07fb3b4a
 const SETTINGS_SECTIONS = [
   { key: "profile", label: "Profile", icon: UserRound },
   { key: "platform", label: "Platform Configuration", icon: Settings },
-  { key: "quotation", label: "Quotation Template", icon: FileText },
-  { key: "booking-pdf", label: "Booking PDF", icon: FileText },
+  { key: "templates", label: "Templates", icon: FileText },
   { key: "offers", label: "Banner Slides", icon: Megaphone },
   { key: "integrations", label: "Integrations", icon: PlugZap },
 ] as const;
@@ -88,18 +87,20 @@ export default async function TenantSettingsPage({
 
       {activeSection === "offers" ? <OfferCardsSection offers={offers as OfferCardDTO[]} /> : null}
 
-      {activeSection === "quotation" ? (
-        <QuotationSettingsForm settings={{
-          quotationTerms: settings.quotationTerms,
-          quotationPolicy: settings.quotationPolicy,
-          quotationImportantInformation: settings.quotationImportantInformation,
-          quotationOtherInformation: settings.quotationOtherInformation,
-          quotationTheme: settings.quotationTheme,
-          quotationColor: settings.quotationColor,
-        }} />
+      {activeSection === "templates" ? (
+        <> <BookingPdfSettingsForm settings={{ bookingPdfTheme: settings.bookingPdfTheme, bookingPdfColor: settings.bookingPdfColor }} />
+          <QuotationSettingsForm settings={{
+            quotationTerms: settings.quotationTerms,
+            quotationPolicy: settings.quotationPolicy,
+            quotationImportantInformation: settings.quotationImportantInformation,
+            quotationOtherInformation: settings.quotationOtherInformation,
+            quotationTheme: settings.quotationTheme,
+            quotationColor: settings.quotationColor,
+          }} />
+        </>
+
       ) : null}
 
-      {activeSection === "booking-pdf" ? <BookingPdfSettingsForm settings={{ bookingPdfTheme: settings.bookingPdfTheme, bookingPdfColor: settings.bookingPdfColor }} /> : null}
 
       {activeSection === "integrations" ? <IntegrationSettingsForm webhookUrl={new URL("/api/payments/razorpay/webhook", process.env.NEXT_PUBLIC_APP_URL || business?.siteUrl || "http://localhost:3001").toString()} credentials={integrations.map((credential) => ({ ...credential, name: credential.name ?? "", apikey: credential.apikey ?? "", secretKey: credential.secretKey ?? "", url: credential.url ?? "", webhookSecret: credential.webhookSecret ?? "", alertEmail: credential.alertEmail ?? "" }))} /> : null}
 

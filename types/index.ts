@@ -105,6 +105,7 @@ export interface TripDTO {
   supplier?: SupplierDTO | string | null;
   fixedPrice?: boolean;
   basePrice: number;
+  seasonalPrices?: Array<{ name: string; climate?: Climate | ""; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number }>;
   durationDays?: number;
   totalSeats: number;
   availableSeats: number;
@@ -283,7 +284,7 @@ export interface InventoryAssetDTO {
   taxLabel?: string;
   taxPercentage?: number;
   facilities: string[];
-  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; mealPlan?: string; capacity: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; agentPrice?: number; amenities: string[] }>;
+  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; mealPlan?: string; capacity: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; seasonalPrices?: Array<{ name: string; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number }>; agentPrice?: number; amenities: string[] }>;
   additianalInclude?: Array<{ _id?: string; name: string; description: string; price: number }>;
   createdAt: string;
 }

@@ -4,6 +4,7 @@ import { serialize } from "@/lib/utils";
 import "@/models"; // ensure all schemas are registered
 import Trip from "@/models/Trip";
 import Hotel from "@/models/Hotel";
+import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
 import Vehicle from "@/models/Vehicle";
 import Destination from "@/models/Destination";
 import OfferCard from "@/models/OfferCard";
@@ -31,6 +32,11 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 export function isIndiaCountry(code?: string) {
   return (code ?? "IN").toUpperCase() === "IN";
+}
+
+function applySeasonalTripPrice(trip: TripDTO): TripDTO {
+  const season = activeSeasonPrice(trip.seasonalPrices as SeasonalPrice[] | undefined);
+  return season ? { ...trip, basePrice: season.displayPrice } : trip;
 }
 
 export async function getActivityTypes() {
@@ -259,7 +265,7 @@ export async function getTrips(filters: TripFilters = {}) {
       ]);
 
       return {
-        items: serialize(items) as TripDTO[],
+        items: (serialize(items) as TripDTO[]).map(applySeasonalTripPrice),
         total,
         page,
         pageSize,
@@ -284,9 +290,9 @@ const getCachedFeaturedTrips = (async (limit: number) => {
         .sort({ createdAt: -1 })
         .limit(limit)
         .lean();
-      return serialize(recent) as TripDTO[];
+      return (serialize(recent) as TripDTO[]).map(applySeasonalTripPrice);
     }
-    return serialize(items) as TripDTO[];
+    return (serialize(items) as TripDTO[]).map(applySeasonalTripPrice);
   }, [] as TripDTO[]);
 });
 
@@ -301,7 +307,7 @@ export async function getTripsByCategory(category: string, limit = 4) {
       .sort({ startDate: 1 })
       .limit(limit)
       .lean();
-    return serialize(items) as TripDTO[];
+    return (serialize(items) as TripDTO[]).map(applySeasonalTripPrice);
   }, [] as TripDTO[]);
 }
 
@@ -313,7 +319,10 @@ export async function getDirectBookingHotels() {
       .populate("supplier", "companyName city country")
       .sort({ createdAt: -1 })
       .lean();
-    return serialize(items);
+    return serialize(items).map((hotel: Record<string, unknown>) => ({ ...hotel, rooms: Array.isArray(hotel.rooms) ? hotel.rooms.map((room: Record<string, unknown>) => {
+      const season = activeSeasonPrice(room.seasonalPrices as SeasonalPrice[] | undefined);
+      return season ? { ...room, price: season.displayPrice, agentPrice: season.agentPrice ?? room.agentPrice, activeSeason: season.name } : room;
+    }) : [] }));
   }, []);
 }
 
@@ -325,7 +334,7 @@ export async function getTripBySlug(slug: string) {
       .populate({ path: "itinerary.hotels.hotel_id", model: HotelModel, select: "name image description facilities", strictPopulate: false })
       .populate({ path: "itinerary.transports.vehicle_id", model: VehicleModel, select: "name image description facilities", strictPopulate: false })
       .lean();
-    return trip ? (serialize(trip) as TripDTO) : null;
+    return trip ? applySeasonalTripPrice(serialize(trip) as TripDTO) : null;
   }, null);
 }
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,7 +73,7 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
     country: initialCountry,
     description: trip?.description ?? "",
     basePrice: trip?.basePrice ?? 0,
-    fixedPrice: trip?.fixedPrice ?? false,
+    seasonalPrices: trip?.seasonalPrices?.length ? trip.seasonalPrices : [{ name: "Default", climate: "" as const, startDate: "", endDate: "", price: trip?.basePrice ?? 0, offerPrice: 0, agentPrice: 0 }],
     totalSeats: trip?.totalSeats ?? 0,
     availableSeats: trip?.availableSeats ?? 0,
     startDate: toDateInput(trip?.startDate),
@@ -190,8 +190,8 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       destination: form.destination,
       country: form.country,
       description: form.description,
-      basePrice: Number(form.basePrice),
-      fixedPrice: form.fixedPrice,
+      basePrice: Number(form.seasonalPrices.find((season) => season.name === "Default")?.offerPrice || form.seasonalPrices.find((season) => season.name === "Default")?.price || form.basePrice),
+      seasonalPrices: form.seasonalPrices,
       durationDays: Number(durationMatch[1]),
       totalSeats,
       availableSeats,
@@ -261,7 +261,6 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
                 onChange={(e) => setPackageDuration(e.target.value)}
                 required
               />
-              <label className="mt-2 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.fixedPrice} onChange={(event) => set("fixedPrice", event.target.checked)} className="size-4 accent-[var(--primary)]" />Fixed price</label>
             </div>
           <div>
             <Label className="mb-1.5 block">Country <RequiredMark /></Label>
@@ -283,16 +282,13 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
               ))}
             </Select>
           </div>
-            <div>
-              <Label className="mb-1.5 block">Price (₹) <RequiredMark /></Label>
-              <Input
-                type="number"
-                min={0}
-                value={form.basePrice}
-                onChange={(e) => set("basePrice", Number(e.target.value))}
-                required
-              />
-            </div>
+          <div>
+            <Label className="mb-1.5 block">Status</Label>
+            <Select value={form.status} onChange={(e) => set("status", e.target.value as typeof form.status)}>
+              {TRIP_STATUSES.map((s) => <option key={s} value={s}>{s === "soldout" ? "Sold out" : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
+            </Select>
+          </div>
+            <SeasonPriceEditor seasons={form.seasonalPrices} onChange={(seasonalPrices) => set("seasonalPrices", seasonalPrices)} />
           <div>
             <Label className="mb-1.5 block">Pickup location</Label>
             <Input value={form.pickupLocation} onChange={(e) => set("pickupLocation", e.target.value)} />
@@ -309,20 +305,7 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
               {PACKAGE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
             </Select>
           </div>
-          <div>
-            <Label className="mb-1.5 block">Climate <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
-            <Select value={form.climate} onChange={(e) => set("climate", e.target.value as typeof form.climate)}>
-              <option value="">Select climate</option>
-              {CLIMATE_OPTIONS.map((climate) => <option key={climate} value={climate}>{climate}</option>)}
-            </Select>
-          </div>
-          <div>
-            <Label className="mb-1.5 block">Status</Label>
-            <Select value={form.status} onChange={(e) => set("status", e.target.value as typeof form.status)}>
-              {TRIP_STATUSES.map((s) => <option key={s} value={s}>{s === "soldout" ? "Sold out" : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-            </Select>
-          </div>
-          <div>
+          <div className="sm:col-span-2">
             <Label className="mb-1.5 block">Tags (comma separated)</Label>
             <Input value={form.tags} onChange={(e) => set("tags", e.target.value)} placeholder="beach, luxury" />
           </div>
@@ -409,6 +392,7 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
 
       <Card>
         <CardContent className="grid gap-5 p-6 sm:grid-cols-2">
+          <CloudinaryImageUrlsField className="sm:col-span-2" value={form.images} onChange={(value) => set("images", value)} />
           <div className="sm:col-span-2">
             <Label className="mb-1.5 block">Highlights</Label>
             <p className="mb-3 text-xs text-muted-foreground">Select the Highlights in this package. They will appear with icons on the website.</p>
@@ -426,7 +410,6 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
               ))}
             </div>
           </div>
-          <CloudinaryImageUrlsField className="sm:col-span-2" value={form.images} onChange={(value) => set("images", value)} />
           <div className="sm:col-span-2 grid gap-6 lg:grid-cols-2">
             <PackageChecklist title="Package inclusions" options={PACKAGE_INCLUSION_OPTIONS} selected={lines(form.inclusions)} onToggle={(item) => togglePackageItem("inclusions", item)} />
             <PackageChecklist title="Package exclusions" options={PACKAGE_EXCLUSION_OPTIONS} selected={lines(form.exclusions)} onToggle={(item) => togglePackageItem("exclusions", item)} />
@@ -453,6 +436,12 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
 
 function PackageChecklist({ title, options, selected, onToggle }: { title: string; options: readonly string[]; selected: string[]; onToggle: (item: string) => void }) {
   return <div><Label className="mb-1.5 block">{title}</Label><p className="mb-3 text-xs text-muted-foreground">Tick the items that should appear on the public package page.</p><div className="max-h-80 space-y-2 overflow-y-auto rounded-xl border border-border p-3">{options.map((item) => <label key={item} className="flex cursor-pointer items-start gap-2 rounded-lg p-2 text-sm transition-colors hover:bg-secondary/50 has-checked:bg-primary/5"><input type="checkbox" checked={selected.includes(item)} onChange={() => onToggle(item)} className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" /> <span>{item}</span></label>)}</div></div>;
+}
+
+type Season = { name: string; climate?: (typeof CLIMATE_OPTIONS)[number] | ""; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number };
+function SeasonPriceEditor({ seasons, onChange }: { seasons: Season[]; onChange: (value: Season[]) => void }) {
+  const update = (index: number, key: keyof Season, value: string | number) => onChange(seasons.map((season, i) => i === index ? { ...season, [key]: value } : season));
+  return <section className="sm:col-span-3 overflow-x-auto rounded-xl border bg-secondary/30 p-4"><div className="mb-4 flex items-center justify-between gap-3"><div><Label className="text-base">Seasonal prices</Label><p className="mt-1 text-xs text-muted-foreground">Default is used when no dated season is active. Dated seasons repeat every year.</p></div><Button type="button" size="sm" variant="outline" onClick={() => onChange([...seasons, { name: `Season ${seasons.length}`, climate: "" as const, startDate: "", endDate: "", price: 0, offerPrice: 0, agentPrice: 0 }])}><Plus className="size-4"/>Add season</Button></div><div className="min-w-[980px]"><div className="grid grid-cols-[1fr_150px_280px_repeat(3,minmax(0,1fr))_36px] gap-3 border-b px-1 pb-2 text-xs font-semibold text-muted-foreground"><span>Season</span><span>Climate</span><span>Season date range</span><span>Price</span><span>Offer price</span><span>Agent price</span><span/></div>{seasons.map((season, index) => <div key={`${season.name}-${index}`} className="grid grid-cols-[1fr_150px_280px_repeat(3,minmax(0,1fr))_36px] gap-3 border-b py-3 last:border-0"><Input value={season.name} disabled={index === 0} onChange={(e) => update(index, "name", e.target.value)} placeholder="Season name"/><Select value={season.climate ?? ""} onChange={(e) => update(index, "climate", e.target.value)}><option value="">Select</option>{CLIMATE_OPTIONS.map((item) => <option key={item} value={item}>{item}</option>)}</Select><div className="flex items-center gap-2 rounded-md border bg-background px-2"><Input type="date" disabled={index === 0} value={season.startDate ?? ""} onChange={(e) => update(index, "startDate", e.target.value)} className="border-0 px-1 shadow-none"/><span className="text-muted-foreground">—</span><Input type="date" disabled={index === 0} min={season.startDate || undefined} value={season.endDate ?? ""} onChange={(e) => update(index, "endDate", e.target.value)} className="border-0 px-1 shadow-none"/></div><Input type="number" min={0} value={season.price} onChange={(e) => update(index, "price", Number(e.target.value))}/><Input type="number" min={0} value={season.offerPrice ?? 0} onChange={(e) => update(index, "offerPrice", Number(e.target.value))}/><Input type="number" min={0} value={season.agentPrice ?? 0} onChange={(e) => update(index, "agentPrice", Number(e.target.value))}/>{index === 0 ? <span className="text-xs text-muted-foreground">Default</span> : <Button type="button" size="icon" variant="ghost" className="text-destructive" onClick={() => onChange(seasons.filter((_, i) => i !== index))}><Trash2 className="size-4"/></Button>}</div>)}</div></section>;
 }
 
 function RequirementFields({kind,country,enabled,note,documents,fee,onEnabled,onNote,onDocuments,onFee}:{kind:"Visa"|"Permit";country:string;enabled:boolean;note:string;documents:string;fee:number;onEnabled:(value:boolean)=>void;onNote:(value:string)=>void;onDocuments:(value:string)=>void;onFee:(value:number)=>void}){return <section className="space-y-4 rounded-xl border p-4"><label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={enabled} onChange={(event)=>onEnabled(event.target.checked)} className="size-4 accent-[var(--primary)]"/>{kind} mandatory for {country}</label>{enabled&&<><div><Label className="mb-1.5 block">{kind} fee per traveler (₹)</Label><Input type="number" min={0} step={1} value={fee} onChange={(event)=>onFee(Number(event.target.value))}/><p className="mt-1 text-xs text-muted-foreground">Applied when the traveler selects No.</p></div><div><Label className="mb-1.5 block">Note shown to travelers</Label><Textarea value={note} onChange={(event)=>onNote(event.target.value)} placeholder={`Explain the ${kind.toLowerCase()} requirement and next steps.`} required className="min-h-20"/></div><div><Label className="mb-1.5 block">Required documents (one per line)</Label><Textarea value={documents} onChange={(event)=>onDocuments(event.target.value)} placeholder={kind==="Visa"?"Passport copy\nPassport-size photo\nBank statement":"Passport copy\nExisting visa copy\nApplication form"} required className="min-h-28"/><p className="mt-1 text-xs text-muted-foreground">Travelers who answer No must upload every listed document.</p></div></>}</section>}

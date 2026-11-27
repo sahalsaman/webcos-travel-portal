@@ -121,6 +121,7 @@ const tripBaseSchema = z.object({
   supplierPackage: z.boolean().default(false),
   supplier: z.string().trim().optional().or(z.literal("")),
   basePrice: z.number().nonnegative(),
+  seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), climate: z.enum(CLIMATE_OPTIONS).or(z.literal("")).default(""), startDate: z.string().default(""), endDate: z.string().default(""), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]),
   fixedPrice: z.boolean().default(false),
   durationDays: z.number().int().positive().default(1),
   totalSeats: z.number().int().nonnegative().default(0),
@@ -322,7 +323,7 @@ export const inventoryAssetSchema = z.object({
     roomType: z.string().trim().default(""), bedType: z.string().trim().default(""), viewType: z.string().trim().default(""), mealPlan: z.string().trim().default(""),
     capacity: z.number().int().positive().default(1), numberOfRooms: z.number().int().nonnegative().default(1),
     availableRooms: z.number().int().nonnegative().default(1), occupiedRooms: z.number().int().nonnegative().default(0), reservedRooms: z.number().int().nonnegative().default(0), maintenanceRooms: z.number().int().nonnegative().default(0),
-    price: z.number().nonnegative(), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
+    price: z.number().nonnegative(), seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
   })).default([]),
   additianalInclude: z.array(z.object({ name: z.string().trim().min(1), description: z.string().trim().default(""), price: z.number().nonnegative().default(0) })).default([]),
 }).superRefine((data, ctx) => { if (data.additionalTax && !data.taxLabel) ctx.addIssue({ code: "custom", path: ["taxLabel"], message: "Enter a tax label" }); });
