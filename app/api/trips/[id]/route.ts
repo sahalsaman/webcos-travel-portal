@@ -11,6 +11,7 @@ import Trip from "@/models/Trip";
 import { dateDrivenTripStatus } from "@/lib/fixed-departure-status";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { slugify } from "@/lib/utils";
+import { TRIP_STATUSES } from "@/lib/constants";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -57,14 +58,35 @@ export async function PATCH(request: Request, { params }: Ctx) {
     await requireApiRole(["tenant", "tenant_employee"]);
     const { id } = await params;
     const body = await request.json();
-    const data = tripUpdateSchema.parse({ ...body, ...(body.images !== undefined ? { images: await uploadExternalPackageImages(body.images) } : {}) });
+    // The package-list status picker deliberately sends only this field. Do
+    // not pass it through the full package schema: older defaults or a stale
+    // client must never rewrite duration, itinerary, or any other package data.
+    const statusOnly = Object.keys(body).length === 1 && typeof body.status === "string";
+    if (statusOnly && !(TRIP_STATUSES as readonly string[]).includes(body.status)) return fail("Invalid package status", 422);
     await connectDB();
-
+    const TripModel = await tenantModel(Trip);
+    if (statusOnly) {
+      const previous = await TripModel.findById(id).lean();
+      if (!previous) return fail("Package not found", 404);
+      const trip = await TripModel.findByIdAndUpdate(id, { $set: { status: body.status } }, { new: true }).lean();
+      if (!trip) return fail("Package not found", 404);
+      if (previous.status !== trip.status) await notifyAdminsAndEmployees({
+        type: "system", title: "Package status changed",
+        message: `“${trip.title}” changed from ${previous.status} to ${trip.status}.`,
+        meta: { href: "/inventory/packages", packageId: String(trip._id), status: trip.status },
+      }, "inventory");
+      return ok(trip);
+    }
+    const data = tripUpdateSchema.parse({ ...body, ...(body.images !== undefined ? { images: await uploadExternalPackageImages(body.images) } : {}) });
+    // Zod defaults may populate omitted fields even on a partial schema.
+    // PATCH must write only the fields explicitly submitted by the caller.
+    for (const key of Object.keys(data)) {
+      if (!Object.prototype.hasOwnProperty.call(body, key)) delete (data as Record<string, unknown>)[key];
+    }
     const update: Record<string, unknown> = { ...data, ...(data.supplier !== undefined ? { supplier: data.supplier || null } : {}) };
     if (data.startDate) update.startDate = new Date(data.startDate);
     if (data.endDate) update.endDate = new Date(data.endDate);
 
-    const TripModel = await tenantModel(Trip);
     const previous = await TripModel.findById(id).lean();
     if (!previous) return fail("Package not found", 404);
     const nextStatus = (update.status as string | undefined) ?? previous.status;

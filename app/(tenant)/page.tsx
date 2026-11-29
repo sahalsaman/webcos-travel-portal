@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/data-table";
 import Link from "next/link";
 import {
   Plane,
@@ -9,12 +10,12 @@ import {
   Star,
   MessageSquareWarning,
 } from "lucide-react";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { AreaTrendChart, BarRankChart } from "@/components/dashboard/charts";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/stat-card";
+import { AreaTrendChart, BarRankChart } from "@/components/charts";
+import { StatusBadge } from "@/components/status-badge";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/card";
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/button";
 import { getTenantStats, getTenantCharts, getRecentBookings, getTenantReputationSummary } from "@/lib/dashboard";
 import { formatINR, formatDate } from "@/lib/utils";
 
@@ -78,34 +79,9 @@ export default async function TenantDashboard() {
         <CardContent>
           {bookings.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="pb-2 font-medium">Booking</th>
-                    <th className="pb-2 font-medium">Package</th>
-                    <th className="pb-2 font-medium">Traveler</th>
-                    <th className="pb-2 font-medium">Source</th>
-                    <th className="pb-2 font-medium">Amount</th>
-                    <th className="pb-2 font-medium">Status</th>
-                    <th className="pb-2 font-medium">Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bookings.map((b) => (
-                    <tr key={b._id} className="border-b border-border/50">
-                      <td className="py-3 font-mono text-xs">{b.bookingNumber}</td>
-                      <td className="py-3">{b.trip?.title ?? "—"}</td>
-                      <td className="py-3">{b.traveler?.name ?? "—"}</td>
-                      <td className="py-3 text-muted-foreground">
-                        {b.partner?.businessName ?? "Direct"}
-                      </td>
-                      <td className="py-3 font-medium">{formatINR(b.totalAmount)}</td>
-                      <td className="py-3"><StatusBadge status={b.status} /></td>
-                      <td className="py-3 text-muted-foreground">{formatDate(b.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <DataTable columns={[{key:"booking",header:"Booking"},{key:"package",header:"Package"},{key:"traveler",header:"Traveler"},{key:"source",header:"Source"},{key:"amount",header:"Amount"},{key:"status",header:"Status"},{key:"date",header:"Date"}]} rows={[...([bookings.map((b) => (
+                    ({id:String(b._id),cells:[<div className="py-3 font-mono text-xs">{b.bookingNumber}</div>,<div className="py-3">{b.trip?.title ?? "—"}</div>,<div className="py-3">{b.traveler?.name ?? "—"}</div>,<div className="py-3 text-muted-foreground">{b.partner?.businessName ?? "Direct"}</div>,<div className="py-3 font-medium">{formatINR(b.totalAmount)}</div>,<div className="py-3"><StatusBadge status={b.status} /></div>,<div className="py-3 text-muted-foreground">{formatDate(b.createdAt)}</div>]})
+                  ))].flat().filter(Boolean))]} />
             </div>
           ) : (
             <EmptyState

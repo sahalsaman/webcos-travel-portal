@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
-import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
+import { ErrorState, Loading, Status } from "@/components/admin/admin-page-ui";
+import { Button } from "@/components/button";
+import { Select } from "@/components/select";
+import { Card, CardContent } from "@/components/card";
 
 type Invoice = {
   _id: string;

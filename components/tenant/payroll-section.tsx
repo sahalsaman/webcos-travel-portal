@@ -1,8 +1,9 @@
+import { DataTable } from "@/components/data-table";
 import { WalletCards } from "lucide-react";
 import { PayrollDrawer } from "@/components/payroll-drawer";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/status-badge";
+import { Card, CardContent } from "@/components/card";
+import { EmptyState } from "@/components/empty-state";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { EmployeeDTO, PayrollDTO } from "@/types";
 
@@ -29,22 +30,7 @@ export function PayrollSection({ payroll, employees, canManage = true, filters }
       {payroll.length ? (
         <Card>
           <CardContent className="overflow-x-auto p-0">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground">
-                  <th className="p-4 font-medium">Employee</th>
-                  <th className="p-4 font-medium">Month</th>
-                  <th className="p-4 font-medium">Salary</th>
-                  <th className="p-4 font-medium">Allowances</th>
-                  <th className="p-4 font-medium">Deductions</th>
-                  <th className="p-4 font-medium">Net pay</th>
-                  <th className="p-4 font-medium">Payment</th>
-                  <th className="p-4 font-medium">Status</th>
-                  {canManage && <th className="p-4 text-right font-medium">Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {payroll.map((item) => {
+            <DataTable columns={[{key:"employee",header:"Employee"},{key:"month",header:"Month"},{key:"salary",header:"Salary"},{key:"allowances",header:"Allowances"},{key:"deductions",header:"Deductions"},{key:"net-pay",header:"Net pay"},{key:"payment",header:"Payment"},{key:"status",header:"Status"},...([canManage && ({key: "2148", header: <>Action</>})].flat().filter(Boolean))]} rows={[...([payroll.map((item) => {
                   const employee = employeeDetails(item);
                   return (
                     <tr key={item._id} className="border-b border-border/50 hover:bg-secondary/40">
@@ -59,9 +45,7 @@ export function PayrollSection({ payroll, employees, canManage = true, filters }
                       {canManage && <td className="p-4 text-right"><PayrollDrawer payroll={item} employees={employees} /></td>}
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
+                })].flat().filter(Boolean))]} />
           </CardContent>
         </Card>
       ) : (

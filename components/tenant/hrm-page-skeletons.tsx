@@ -1,5 +1,5 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent } from "@/components/card";
+import { Skeleton } from "@/components/skeleton";
 
 function HeaderSkeleton({action=true}:{action?:boolean}){return <div className="flex items-end justify-between gap-4"><div className="space-y-2"><Skeleton className="h-7 w-48"/><Skeleton className="h-4 w-72 max-w-[65vw]"/></div>{action&&<Skeleton className="h-10 w-36 rounded-lg"/>}</div>}
 function FilterSkeleton({status=true}:{status?:boolean}){return <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 sm:flex-row"><Skeleton className="h-10 flex-1"/>{status&&<Skeleton className="h-10 sm:w-48"/>}<Skeleton className="h-10 w-24"/></div>}

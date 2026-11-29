@@ -23,7 +23,7 @@ function brandLogoFor(business: BusinessRecord) {
 export async function businessModel() {
   await connectDB();
   const db = mongoose.connection.useDb(configuredPlatformDatabase(), { useCache: true });
-  return db.models.Business || db.model("Business", Business.schema);
+  return db.models.PlatformBusiness || db.model("PlatformBusiness", Business.schema, Business.collection.name);
 }
 export const getBusiness = cache(async (): Promise<BusinessRecord> => {
   const h = await headers();

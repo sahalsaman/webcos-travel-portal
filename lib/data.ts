@@ -334,7 +334,17 @@ export async function getTripBySlug(slug: string) {
       .populate({ path: "itinerary.hotels.hotel_id", model: HotelModel, select: "name image description facilities", strictPopulate: false })
       .populate({ path: "itinerary.transports.vehicle_id", model: VehicleModel, select: "name image description facilities", strictPopulate: false })
       .lean();
-    return trip ? applySeasonalTripPrice(serialize(trip) as TripDTO) : null;
+    if (!trip) return null;
+    // The public package page shows day-level information only. Exact timings
+    // are private operational details and are released through the authorized
+    // post-payment booking confirmation link instead.
+    const publicTrip = serialize(trip) as TripDTO;
+    publicTrip.itinerary = publicTrip.itinerary.map((day) => {
+      const publicDay = { ...day };
+      delete publicDay.schedule;
+      return publicDay;
+    });
+    return applySeasonalTripPrice(publicTrip);
   }, null);
 }
 

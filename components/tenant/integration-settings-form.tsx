@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { CheckCircle2, Copy, Eye, EyeOff, Info, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { Button } from "@/components/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
 
 type Platform = "CLOUDINARY" | "WABIS_API" | "RAZORPAY_API" | "FLIGHT_API" | "GEMINI_AI" | "META_API";
 type WabisTemplates = { otp: string; booking: string; hotelBooking: string; reminder: string; experience: string };

@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Clock3, Plus, Search, Send } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
+import { Button } from "@/components/button";
+import { Select } from "@/components/select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
+import { ErrorState, Loading, Status } from "@/components/admin/admin-page-ui";
 
 type Tenant = { _id: string; name: string }; type Ticket = { _id: string; subject: string; message: string; adminNotes?: string; priority: string; status: string; createdAt: string; business?: { name: string } };
 const date = (value?: string) => value ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value)) : "—";

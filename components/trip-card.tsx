@@ -1,11 +1,11 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, MapPin, Star, Calendar, Users } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { PackageServiceIcons } from "@/components/trip/package-service-icons";
+import { Badge } from "@/components/badge";
+import { PackageServiceIcons } from "@/components/package-service-icons";
 import { isCustomDateTripCategory, tripThemeLabel } from "@/lib/constants";
 import { tripDuration, formatDate } from "@/lib/utils";
-import { CurrencyPrice } from "@/components/currency/currency-price";
+import { CurrencyPrice } from "@/components/currency-price";
 import type { TripDTO } from "@/types";
 import { cn } from "@/lib/utils";
 

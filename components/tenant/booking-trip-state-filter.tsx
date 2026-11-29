@@ -1,10 +1,10 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Select } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Select } from "@/components/select";
+import { Input } from "@/components/input";
+import { Button } from "@/components/button";
+import { Card, CardContent } from "@/components/card";
 import { Filter, RotateCcw, Search } from "lucide-react";
 
 export type BookingTripState = "upcoming-open" | "upcoming-full" | "started" | "completed";

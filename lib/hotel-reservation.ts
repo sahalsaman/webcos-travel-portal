@@ -5,12 +5,12 @@ import HotelReservation from "@/models/HotelReservation";
 import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
 
 type ReservationInput = {
-  hotelId: string; roomId: string; rooms: number; guests: number; checkIn: string; checkOut: string; status: string;
+  hotelId: string; roomId: string; rooms: number; guests: number; checkIn: string; checkOut: string; status: string; selectedAddons?: string[];
 };
 
 export async function prepareHotelReservation(input: ReservationInput, excludeId?: string) {
   const hotels = await tenantModel(Hotel);
-  const hotel = await hotels.findById(input.hotelId).select("name rooms additionalTax taxPercentage").lean();
+  const hotel = await hotels.findById(input.hotelId).select("name rooms additianalInclude additionalTax taxPercentage").lean();
   if (!hotel) throw fail("Selected hotel was not found", 404);
 
   const room = hotel.rooms.find((item: { _id: unknown }) => String(item._id) === input.roomId);
@@ -40,11 +40,17 @@ export async function prepareHotelReservation(input: ReservationInput, excludeId
   const nights = Math.max(1, Math.ceil((new Date(input.checkOut).getTime() - new Date(input.checkIn).getTime()) / 86_400_000));
   const season = activeSeasonPrice(room.seasonalPrices as SeasonalPrice[] | undefined, new Date(`${input.checkIn}T12:00:00`));
   const unitPrice = season?.displayPrice ?? room.price;
+  const addonNames = [...new Set(input.selectedAddons ?? [])];
+  const configuredAddons = hotel.additianalInclude ?? [];
+  const selectedAddons = addonNames.map((name) => configuredAddons.find((addon: { name: string }) => addon.name === name)).filter((addon): addon is { name: string; price?: number } => Boolean(addon)).map((addon) => ({ name: addon.name, price: Number(addon.price) || 0 }));
+  if (selectedAddons.length !== addonNames.length) throw fail("One or more selected hotel add-ons are unavailable", 422);
+  const addonTotal = selectedAddons.reduce((total, addon) => total + addon.price, 0);
   return {
     hotel: hotel._id,
     roomId: room._id,
     hotelName: hotel.name,
     roomType: room.category,
-    amount: unitPrice * input.rooms * nights * (hotel.additionalTax ? 1 + (hotel.taxPercentage ?? 0) / 100 : 1),
+    selectedAddons,
+    amount: (unitPrice * input.rooms * nights + addonTotal) * (hotel.additionalTax ? 1 + (hotel.taxPercentage ?? 0) / 100 : 1),
   };
 }

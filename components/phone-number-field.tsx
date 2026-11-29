@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
 import { COUNTRY_PHONE_CODES } from "@/lib/country_currency";
 
 const COUNTRY_CODES = COUNTRY_PHONE_CODES.map((country) => country.phoneCode);

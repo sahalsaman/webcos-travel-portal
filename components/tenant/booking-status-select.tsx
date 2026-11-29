@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/select";
 import { BOOKING_STATUSES } from "@/lib/constants";
 
 export function BookingStatusSelect({ id, status }: { id: string; status: string }) {

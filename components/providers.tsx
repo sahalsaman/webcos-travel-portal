@@ -3,7 +3,7 @@
 import { ThemeProvider } from "next-themes";
 import { SessionProvider } from "next-auth/react";
 import { Toaster } from "sonner";
-import { CurrencyProvider } from "@/components/currency/currency-provider";
+import { CurrencyProvider } from "@/components/currency-provider";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (

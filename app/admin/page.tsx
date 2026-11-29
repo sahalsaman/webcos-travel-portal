@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Building2, CreditCard, TicketCheck, Users } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
+import { Button } from "@/components/button";
+import { ErrorState, Loading, Status } from "@/components/admin/admin-page-ui";
 
 type Tenant = { _id: string; name: string; status: "active" | "suspended"; subscription?: { plan: string; status: string } };
 type Metrics = { totalTenants: number; activeTenants: number; suspendedTenants: number; openTickets: number };

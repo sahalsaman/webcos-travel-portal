@@ -1,7 +1,7 @@
 import { CircleDollarSign, FileClock, HandCoins, Landmark, ReceiptText, Wallet } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { StatusBadge } from "@/components/dashboard/status-badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
+import { StatCard } from "@/components/stat-card";
+import { StatusBadge } from "@/components/status-badge";
 import { getTenantFinanceSummary, listTenantExpenses, listTenantInvoices } from "@/lib/dashboard";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { ExpenseDTO, InvoiceDTO } from "@/types";

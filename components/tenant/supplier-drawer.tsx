@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Pencil, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { Button } from "@/components/button";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
 import { SupplierForm } from "@/components/supplier-form";
 import type { SupplierDTO } from "@/types";
 

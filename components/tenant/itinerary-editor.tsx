@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { Binoculars, BusFront, ChevronDown, Clock3, Hotel, Plus, Sparkles, Trash2, Utensils } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { CloudinaryImageGallery } from "@/components/cloudinary-image-urls-field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
+import { Textarea } from "@/components/textarea";
 import type { InventoryAssetDTO, ItineraryHighlight, ItineraryItem } from "@/types";
 
 export function emptyItineraryDay(day: number): ItineraryItem {
@@ -80,7 +80,14 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [] }:
             <DayHighlightImages value={day.highlights ?? []} onChange={(highlights) => updateDay(dayIndex, { highlights })} />
 
             <DayGroup icon={Hotel} title="Hotel" action="Add hotel" onAdd={() => updateDay(dayIndex, { hotels: [...(day.hotels ?? []), { hotel_id: "" }] })}>
-              {(day.hotels ?? []).map((hotel, hotelIndex) => <ItemBox key={hotelIndex} onRemove={() => updateDay(dayIndex, { hotels: day.hotels?.filter((_, index) => index !== hotelIndex) })}><Select required value={referenceId(hotel.hotel_id)} onChange={(event) => updateDay(dayIndex, { hotels: day.hotels?.map((item, index) => index === hotelIndex ? { hotel_id: event.target.value } : item) })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select hotel</option>{hotels.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</Select></ItemBox>)}
+              {(day.hotels ?? []).map((hotel, hotelIndex) => {
+                const temporary = Boolean(hotel.temporary || (!referenceId(hotel.hotel_id) && hotel.name));
+                const updateHotel = (next: typeof hotel) => updateDay(dayIndex, { hotels: day.hotels?.map((item, index) => index === hotelIndex ? next : item) });
+                return <ItemBox key={hotelIndex} onRemove={() => updateDay(dayIndex, { hotels: day.hotels?.filter((_, index) => index !== hotelIndex) })}>
+                  <label className="mb-3 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={temporary} onChange={(event) => updateHotel(event.target.checked ? { name: hotel.name ?? "", description: hotel.description ?? "", image: hotel.image ?? "", temporary: true } : { hotel_id: "" })} />Use a temporary hotel for this package</label>
+                  {temporary ? <div className="space-y-3"><Input required value={hotel.name ?? ""} onChange={(event) => updateHotel({ ...hotel, name: event.target.value, temporary: true, hotel_id: undefined })} placeholder="Temporary hotel name" /><Textarea value={hotel.description ?? ""} onChange={(event) => updateHotel({ ...hotel, description: event.target.value, temporary: true, hotel_id: undefined })} placeholder="Optional note for the travel team" /></div> : <Select required value={referenceId(hotel.hotel_id)} onChange={(event) => updateHotel({ hotel_id: event.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select hotel</option>{hotels.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</Select>}
+                </ItemBox>;
+              })}
             </DayGroup>
 
             <DayGroup icon={BusFront} title="Transport" action="Add transport" onAdd={() => updateDay(dayIndex, { transports: [...(day.transports ?? []), { vehicle_id: "" }] })}>

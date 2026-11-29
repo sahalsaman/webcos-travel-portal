@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { Clock3, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/button";
+import { Card, CardContent } from "@/components/card";
 
 interface AttendanceRecord { checkIn?: string; checkOut?: string; workHours?: number }
 

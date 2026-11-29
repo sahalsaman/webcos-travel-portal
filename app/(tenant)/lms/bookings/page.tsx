@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarCheck, CalendarDays, List } from "lucide-react";
 import { TenantTripCalendar } from "@/components/trip-calendar";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@/components/empty-state";
 import { ManualBookingDrawer } from "@/components/manual-booking-drawer";
 import { TenantBookingsList, type TenantBookingRow } from "@/components/bookings-list";
 import { listTenantBookings, listTenantBookableTrips, listTenantTrips } from "@/lib/dashboard";

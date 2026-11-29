@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { Check, ImagePlus, Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Button } from "@/components/button";
+import { Label } from "@/components/label";
 
 export function CloudinaryImageUrlsField({ value, onChange, className }: { value: string; onChange: (value: string) => void; className?: string }) {
   const images = value.split("\n").map((item) => item.trim()).filter(Boolean);

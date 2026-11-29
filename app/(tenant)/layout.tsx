@@ -2,8 +2,8 @@ export const dynamic = "force-dynamic";
 import { BusinessBrand } from "@/components/business-brand";
 import { getBrand, getBusiness } from "@/lib/business";
 import { requireTenantPortalAccess } from "@/lib/session";
-import { RoleShell } from "@/components/dashboard/role-shell";
-import { CurrencyProvider } from "@/components/currency/currency-provider";
+import { RoleShell } from "@/components/role-shell";
+import { CurrencyProvider } from "@/components/currency-provider";
 import { getSettings } from "@/models/Settings";
 
 export default async function TenantLayout({

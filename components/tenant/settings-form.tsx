@@ -4,15 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/button";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
 import { calculateCommission } from "@/lib/commission";
 import { formatINR } from "@/lib/utils";
 import { SUPPORTED_CURRENCIES } from "@/lib/country_currency";
-import { MoneyInput } from "@/components/currency/money-input";
+import { MoneyInput } from "@/components/money-input";
 
 interface Settings {
   defaultCommission: number;

@@ -12,8 +12,8 @@ import {
   CartesianGrid,
   Cell,
 } from "recharts";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/card";
+import { EmptyState } from "@/components/empty-state";
 import { LineChart as LineIcon } from "lucide-react";
 import { formatINR, formatCompact } from "@/lib/utils";
 

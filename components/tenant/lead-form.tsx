@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/button";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
+import { Textarea } from "@/components/textarea";
 import { LEAD_SOURCES, LEAD_STATUSES } from "@/lib/constants";
 import type { CampaignDTO, LeadDTO } from "@/types";
 

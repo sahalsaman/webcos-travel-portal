@@ -1,5 +1,5 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent } from "@/components/card";
+import { Skeleton } from "@/components/skeleton";
 
 export function TenantPageSkeleton({ rows = 6, stats = false }: { rows?: number; stats?: boolean }) {
   return (

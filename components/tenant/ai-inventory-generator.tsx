@@ -2,12 +2,12 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/button";
+import { Card, CardContent } from "@/components/card";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
+import { Textarea } from "@/components/textarea";
 import type { SupplierDTO } from "@/types";
 
 type Room = { category: string; capacity: number; numberOfRooms: number; price: number };

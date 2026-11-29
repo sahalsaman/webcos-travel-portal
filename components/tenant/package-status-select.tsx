@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/select";
 import { TRIP_STATUSES, type TripStatus } from "@/lib/constants";
 
 function statusLabel(status: TripStatus) {

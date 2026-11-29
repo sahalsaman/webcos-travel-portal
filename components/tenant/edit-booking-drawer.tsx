@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Pencil, RotateCcw, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/button";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Textarea } from "@/components/textarea";
 
 type EditableBooking = {
   _id: string;
@@ -48,7 +48,7 @@ function firstServerError(errors: unknown) {
     .filter(Boolean)[0];
 }
 
-export function EditBookingDrawer({ booking }: { booking: EditableBooking }) {
+export function EditBookingDrawer({ booking, menuItem = false }: { booking: EditableBooking; menuItem?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -147,7 +147,7 @@ export function EditBookingDrawer({ booking }: { booking: EditableBooking }) {
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant={menuItem ? "ghost" : "outline"} size="sm" className={menuItem ? "w-full justify-start gap-2" : undefined} onClick={() => setOpen(true)}>
         <Pencil className="size-3.5" /> Edit
       </Button>
 

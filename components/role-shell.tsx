@@ -20,7 +20,7 @@ import {
   Stars,
   Plane,
 } from "lucide-react";
-import { DashboardShell, type NavItem } from "@/components/dashboard/shell";
+import { DashboardShell, type NavItem } from "@/components/shell";
 import { hasTenantPortalPageAccess, type TenantPortalPageKey } from "@/lib/constants";
 
 const NAVS: Record<string, { label: string; items: NavItem[] }> = {

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Pencil, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/button";
 import { QuotationForm } from "@/components/quotation-form";
 import type { LeadDTO, QuotationDTO, TripDTO, UserDTO } from "@/types";
 
-export function QuotationDrawer({ quotation, leads = [], customers = [], itineraries = [], leadId, customer }: { quotation?: QuotationDTO; leads?: LeadDTO[]; customers?: UserDTO[]; itineraries?: TripDTO[]; leadId?: string; customer?: UserDTO }) {
+export function QuotationDrawer({ quotation, leads = [], customers = [], itineraries = [], leadId, customer, menuItem = false }: { quotation?: QuotationDTO; leads?: LeadDTO[]; customers?: UserDTO[]; itineraries?: TripDTO[]; leadId?: string; customer?: UserDTO; menuItem?: boolean }) {
   const [open, setOpen] = useState(false);
   const [availableItineraries, setAvailableItineraries] = useState(itineraries);
   const editing = Boolean(quotation);
@@ -16,7 +16,7 @@ export function QuotationDrawer({ quotation, leads = [], customers = [], itinera
       {editing ? (
         <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${quotation!.quotationNumber}`} onClick={() => setOpen(true)}><Pencil className="size-4" /></Button>
       ) : (
-        <Button type="button" variant={customer ? "outline" : "gradient"} size={customer ? "sm" : "default"} onClick={() => setOpen(true)}><Plus className="size-4" /> {customer ? "Create Quotation" : "New Quotation"}</Button>
+        <Button type="button" variant={menuItem ? "ghost" : customer ? "outline" : "gradient"} size={menuItem || customer ? "sm" : "default"} className={menuItem ? "w-full justify-start gap-2" : undefined} onClick={() => setOpen(true)}><Plus className="size-4" /> {customer ? "Create Quotation" : "New Quotation"}</Button>
       )}
       {open ? (
         <div className="fixed inset-0 z-[80]">

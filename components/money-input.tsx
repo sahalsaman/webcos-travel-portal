@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useCurrency } from "@/components/currency/currency-provider";
-import { Input } from "@/components/ui/input";
+import { useCurrency } from "@/components/currency-provider";
+import { Input } from "@/components/input";
 
 /** A numeric business-amount input with the current tenant currency visible. */
 export const MoneyInput = React.forwardRef<HTMLInputElement, React.ComponentProps<typeof Input>>(

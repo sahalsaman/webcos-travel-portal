@@ -1,6 +1,6 @@
 "use client";
 
-import { useCurrency } from "@/components/currency/currency-provider";
+import { useCurrency } from "@/components/currency-provider";
 
 /** Displays the tenant's configured business currency beside an amount field. */
 export function CurrencyCode() {

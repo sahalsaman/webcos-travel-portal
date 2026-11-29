@@ -2,10 +2,10 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Pencil, Plus, X } from "lucide-react";
-import { ErrorState, Loading, Status } from "@/components/admin-page-ui";
-import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorState, Loading, Status } from "@/components/admin/admin-page-ui";
+import { Button } from "@/components/button";
+import { Select } from "@/components/select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
 import { SUBSCRIPTION_PLANS } from "@/lib/constants";
 
 type Tenant = {

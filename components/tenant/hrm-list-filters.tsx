@@ -3,9 +3,9 @@
 import { useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2, Search, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { Button } from "@/components/button";
+import { Input } from "@/components/input";
+import { Select } from "@/components/select";
 
 export function HrmListFilters({ search="", status="", statuses, placeholder="Search records..." }: { search?:string; status?:string; statuses?:readonly string[]; placeholder?:string }) {
   const router=useRouter(); const pathname=usePathname(); const[pending,startTransition]=useTransition();

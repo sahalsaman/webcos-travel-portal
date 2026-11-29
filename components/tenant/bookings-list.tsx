@@ -1,21 +1,24 @@
 "use client";
+import { DataTable } from "@/components/data-table";
 
-import { CalendarCheck, Search } from "lucide-react";
+import { CalendarCheck, Search,Share2,Download,Pencil } from "lucide-react";
 import {
   BookingFilters,
   bookingTripStates,
   getBookingTripState,
   type BookingTripState,
 } from "@/components/booking-trip-state-filter";
-import { BookingRowActions } from "@/components/booking-row-actions";
 import { BookingStatusSelect } from "@/components/booking-status-select";
 import { EditBookingDrawer } from "@/components/edit-booking-drawer";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/button";
+import { Card, CardContent } from "@/components/card";
+import { EmptyState } from "@/components/empty-state";
 import { formatDate, formatINR } from "@/lib/utils";
 import { useMemo, useState } from "react";
+import { useBusinessBrand } from "@/components/business-brand";
+import { TableRowActions } from "@/components/table-row-actions";
+import { toast } from "sonner";
 
 export interface TenantBookingRow {
   _id: string;
@@ -54,6 +57,43 @@ function stateForBooking(booking: TenantBookingRow) {
     availableSeats: fixedDeparture ? booking.trip?.availableSeats : 0,
   });
 }
+
+export function BookingRowActions({ id, bookingNumber, booking }: { id: string; bookingNumber: string; booking: TenantBookingRow }) {
+  const brand = useBusinessBrand();
+
+  async function request(url: string, method: string, errorMessage: string) {
+  const response = await fetch(url, { method });
+  const result = await response.json();
+
+  if (!response.ok || !result.success)
+    throw new Error(result.message || errorMessage);
+
+  return result.data;
+}
+
+  async function shareBooking() {
+    const data = await request(`/api/tenant/bookings/${id}/share`, "POST", "Unable to create share link");
+    const url = new URL(data.path, brand.siteUrl).toString();
+
+    if (navigator.share) {
+      await navigator.share({
+        title: `${brand.name} booking ${bookingNumber}`,
+        text: `View your ${brand.name} booking details for ${bookingNumber}.`,
+        url,
+      });
+    } else {
+      await navigator.clipboard.writeText(url);
+      toast.success("Booking link copied");
+    }
+  }
+
+  return <TableRowActions label={`Actions for ${bookingNumber}`} actions={[
+    { key: "edit", label: "Edit", icon: Pencil, render: () => <EditBookingDrawer booking={booking} menuItem /> },
+    { key: "downloadPdf", label: "Download PDF", icon: Download, href: `/api/bookings/${encodeURIComponent(bookingNumber)}/confirmation` },
+    { key: "share", label: "Share", icon: Share2, onClick: shareBooking },
+  ]} />;
+}
+
 
 export function TenantBookingsList({
   bookings,
@@ -124,22 +164,9 @@ export function TenantBookingsList({
       {filteredBookings.length ? (
         <Card>
           <CardContent className="overflow-x-auto p-0">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-border text-left text-muted-foreground"><th className="p-4 font-medium">Booking</th><th className="p-4 font-medium">Package</th><th className="p-4 font-medium">Traveler</th><th className="p-4 font-medium">Source</th><th className="p-4 font-medium">Seats</th><th className="p-4 font-medium">Amount</th><th className="p-4 font-medium">Payment</th><th className="p-4 font-medium">Status</th><th className="p-4 text-right font-medium">Action</th></tr></thead>
-              <tbody>{filteredBookings.map((booking) => (
-                <tr key={booking._id} className="border-b border-border/50 align-top hover:bg-secondary/40">
-                  <td className="p-4"><p className="font-mono text-xs">{booking.bookingNumber}</p><p className="text-xs text-muted-foreground">{formatDate(booking.createdAt)}</p></td>
-                  <td className="p-4">{booking.trip?.title ?? "—"}</td>
-                  <td className="p-4"><p className="font-medium">{booking.traveler?.name || booking.travelerDetails?.name}</p><p className="text-xs text-muted-foreground">{booking.travelerDetails?.phone}</p></td>
-                  <td className="p-4 text-muted-foreground">{booking.partner?.businessName ?? "Direct"}{booking.partner && booking.partnerEarnings ? <p className="text-xs">Comm: {formatINR(booking.partnerEarnings)}</p> : null}</td>
-                  <td className="p-4">{booking.seats}</td>
-                  <td className="p-4 font-medium">{formatINR(booking.totalAmount)}</td>
-                  <td className="p-4"><StatusBadge status={booking.paymentStatus} /></td>
-                  <td className="p-4"><BookingStatusSelect id={booking._id} status={booking.status} /></td>
-                  <td className="p-4 text-right"><div className="flex items-center justify-end gap-1"><BookingRowActions id={booking._id} bookingNumber={booking.bookingNumber} /><EditBookingDrawer booking={booking} /></div></td>
-                </tr>
-              ))}</tbody>
-            </table>
+            <DataTable columns={[{key:"booking",header:"Booking"},{key:"package",header:"Package"},{key:"traveler",header:"Traveler"},{key:"source",header:"Source"},{key:"seats",header:"Seats"},{key:"amount",header:"Amount"},{key:"paymen",header:"Payment"},{key:"status",header:"Status"},{key:"action",header:"Action"}]} rows={[...([filteredBookings.map((booking) => (
+                ({id:String(booking._id),cells:[<div className="p-4"><p className="font-mono text-xs">{booking.bookingNumber}</p><p className="text-xs text-muted-foreground">{formatDate(booking.createdAt)}</p></div>,<div className="p-4">{booking.trip?.title ?? "—"}</div>,<div className="p-4"><p className="font-medium">{booking.traveler?.name || booking.travelerDetails?.name}</p><p className="text-xs text-muted-foreground">{booking.travelerDetails?.phone}</p></div>,<div className="p-4 text-muted-foreground">{booking.partner?.businessName ?? "Direct"}{booking.partner && booking.partnerEarnings ? <p className="text-xs">Comm: {formatINR(booking.partnerEarnings)}</p> : null}</div>,<div className="p-4">{booking.seats}</div>,<div className="p-4 font-medium">{formatINR(booking.totalAmount)}</div>,<div className="p-4"><StatusBadge status={booking.paymentStatus} /></div>,<div className="p-4"><BookingStatusSelect id={booking._id} status={booking.status} /></div>,<div className="p-4 text-right"><BookingRowActions id={booking._id} bookingNumber={booking.bookingNumber} booking={booking} /></div>]})
+              ))].flat().filter(Boolean))]} />
           </CardContent>
         </Card>
       ) : (

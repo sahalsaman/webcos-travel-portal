@@ -106,7 +106,7 @@ const tripBaseSchema = z.object({
         ])).default([]),
         hotels: z.array(z.union([
           z.object({ hotel_id: z.string().trim().min(1) }),
-          z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default("") }),
+          z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default(""), temporary: z.boolean().default(true) }),
         ])).default([]),
         meals: z.array(z.enum(["breakfast", "lunch", "dinner"])).default([]),
         sightseeing: z.array(z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default("") })).default([]),
@@ -320,10 +320,10 @@ export const inventoryAssetSchema = z.object({
   facilities: z.array(z.string().trim().min(1)).default([]),
   rooms: z.array(z.object({
     name: z.string().trim().default(""), description: z.string().trim().default(""), category: z.string().trim().min(1),
-    roomType: z.string().trim().default(""), bedType: z.string().trim().default(""), viewType: z.string().trim().default(""), mealPlan: z.string().trim().default(""),
+    roomType: z.string().trim().default(""), bedType: z.string().trim().default(""), viewType: z.string().trim().default(""),
     capacity: z.number().int().positive().default(1), numberOfRooms: z.number().int().nonnegative().default(1),
     availableRooms: z.number().int().nonnegative().default(1), occupiedRooms: z.number().int().nonnegative().default(0), reservedRooms: z.number().int().nonnegative().default(0), maintenanceRooms: z.number().int().nonnegative().default(0),
-    price: z.number().nonnegative(), seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
+    price: z.number().nonnegative(), seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), mealPlan: z.string().trim().default(""), adultPrice: z.number().nonnegative().optional(), childPrice: z.number().nonnegative().default(0), extraAdultPrice: z.number().nonnegative().default(0), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
   })).default([]),
   additianalInclude: z.array(z.object({ name: z.string().trim().min(1), description: z.string().trim().default(""), price: z.number().nonnegative().default(0) })).default([]),
 }).superRefine((data, ctx) => { if (data.additionalTax && !data.taxLabel) ctx.addIssue({ code: "custom", path: ["taxLabel"], message: "Enter a tax label" }); });

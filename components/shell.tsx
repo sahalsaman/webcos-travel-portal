@@ -5,13 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { ChevronDown, Menu, X, LogOut, ExternalLink, type LucideIcon, Stars } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/button";
+import { Avatar } from "@/components/avatar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { useBusinessBrand } from "@/components/business-brand";
-import { NotificationMenu } from "@/components/site/notification-menu";
+import { NotificationMenu } from "@/components/notification-menu";
 
 export interface NavItem {
   href: string;

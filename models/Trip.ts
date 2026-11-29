@@ -20,7 +20,16 @@ const ItinerarySchema = new Schema(
       default: [],
     },
     hotels: {
-      type: [{ hotel_id: { type: Schema.Types.ObjectId, ref: "Hotel", required: true }, _id: false }],
+      // A package may use a provisional property that is not part of the
+      // tenant's reusable hotel inventory yet. Keep it with the package only.
+      type: [{
+        hotel_id: { type: Schema.Types.ObjectId, ref: "Hotel", default: null },
+        name: { type: String, default: "", trim: true },
+        description: { type: String, default: "" },
+        image: { type: String, default: "" },
+        temporary: { type: Boolean, default: false },
+        _id: false,
+      }],
       default: [],
     },
     meals: { type: [String], enum: ["breakfast", "lunch", "dinner"], default: [] },

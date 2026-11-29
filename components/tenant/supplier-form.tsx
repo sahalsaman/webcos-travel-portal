@@ -4,12 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { PhoneNumberField } from "@/components/ui/phone-number-field";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/button";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
+import { PhoneNumberField } from "@/components/phone-number-field";
+import { Textarea } from "@/components/textarea";
 import { COUNTRY_OPTIONS, SUPPLIER_STATUSES, SUPPLIER_TYPES } from "@/lib/constants";
 import type { SupplierDTO } from "@/types";
 

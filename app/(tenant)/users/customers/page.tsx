@@ -1,5 +1,5 @@
 import { Users } from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@/components/empty-state";
 import { AddTravelerDrawer } from "@/components/add-traveler-drawer";
 import { TravelerDetailDrawer } from "@/components/traveler-detail-drawer";
 import { listTenantTravelers, listTenantTrips } from "@/lib/dashboard";

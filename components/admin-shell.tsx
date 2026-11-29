@@ -4,8 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/avatar";
+import { Button } from "@/components/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BookOpen, Building2, CircleHelp, CreditCard, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 

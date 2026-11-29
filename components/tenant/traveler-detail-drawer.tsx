@@ -1,9 +1,11 @@
 "use client";
+import { DataTable } from "@/components/data-table";
 
 import { useState } from "react";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Eye, Plus, X } from "lucide-react";
+import { Button } from "@/components/button";
 import { QuotationDrawer } from "@/components/quotation-drawer";
+import { TableRowActions } from "@/components/table-row-actions";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { TripDTO, UserDTO } from "@/types";
 
@@ -32,33 +34,9 @@ export function TravelerDetailDrawer({ travelers, itineraries }: { travelers: Tr
   return (
     <>
       <div className="overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-muted-foreground">
-              <th className="p-4 font-medium">Traveler</th>
-              <th className="p-4 font-medium">Phone</th>
-              <th className="p-4 font-medium">Bookings</th>
-              <th className="p-4 font-medium">Paid amount</th>
-              <th className="p-4 font-medium">Last booking</th>
-              <th className="p-4 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {travelers.map((traveler) => (
-              <tr key={traveler._id} className="border-b border-border/50 hover:bg-secondary/40">
-                <td className="p-4">
-                  <p className="font-medium">{traveler.name}</p>
-                  <p className="text-xs text-muted-foreground">{traveler.email}</p>
-                </td>
-                <td className="p-4 text-muted-foreground">{traveler.phone || "-"}</td>
-                <td className="p-4">{traveler.bookingCount}</td>
-                <td className="p-4 font-medium">{formatINR(traveler.paidAmount)}</td>
-                <td className="p-4 text-muted-foreground">{traveler.lastBookingAt ? formatDate(traveler.lastBookingAt) : "-"}</td>
-                <td className="p-4"><div className="flex justify-end gap-2"><QuotationDrawer customer={traveler} customers={travelers} itineraries={itineraries} /><Button variant="outline" size="sm" onClick={() => setSelected(traveler)}>View</Button></div></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable columns={[{key:"traveler",header:"Traveler"},{key:"phone",header:"Phone"},{key:"bookings",header:"Bookings"},{key:"paid-amount",header:"Paid amount"},{key:"last-booking",header:"Last booking"},{key:"actions",header:"Actions"}]} rows={[...([travelers.map((traveler) => (
+              ({id:String(traveler._id),cells:[<div className="p-4"><p className="font-medium">{traveler.name}</p><p className="text-xs text-muted-foreground">{traveler.email}</p></div>,<div className="p-4 text-muted-foreground">{traveler.phone || "-"}</div>,<div className="p-4">{traveler.bookingCount}</div>,<div className="p-4 font-medium">{formatINR(traveler.paidAmount)}</div>,<div className="p-4 text-muted-foreground">{traveler.lastBookingAt ? formatDate(traveler.lastBookingAt) : "-"}</div>,<div className="p-4 text-right"><TableRowActions label={`Actions for ${traveler.name}`} actions={[{key:"quotation",label:"Create Quotation",icon:Plus,render:()=> <QuotationDrawer menuItem customer={traveler} customers={travelers} itineraries={itineraries} />},{key:"view",label:"View",icon:Eye,onClick:()=>setSelected(traveler)}]}/></div>]})
+            ))].flat().filter(Boolean))]} />
       </div>
 
       {selected ? (

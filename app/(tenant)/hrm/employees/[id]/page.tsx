@@ -1,11 +1,12 @@
+import { DataTable } from "@/components/data-table";
 import { tenantModel } from "@/lib/tenant-db";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isValidObjectId } from "mongoose";
 import { ArrowLeft, CalendarCheck, CalendarOff, ClipboardList, TrendingUp, WalletCards } from "lucide-react";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
 import { connectDB } from "@/lib/db";
 import { getHrmAccess } from "@/lib/hr-access";
 import { formatDate, formatINR, serialize } from "@/lib/utils";
@@ -56,5 +57,5 @@ export default async function EmployeeDetailPage({ params }: { params:Promise<{i
 function Detail({label,value}:{label:string;value:string}){return <div><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>}
 function Summary({icon:Icon,label,value}:{icon:typeof CalendarCheck;label:string;value:number}){return <Card><CardContent className="flex items-center gap-3 p-4"><div className="rounded-lg bg-primary/10 p-2 text-primary"><Icon/></div><div><p className="text-2xl font-bold">{value}</p><p className="text-xs text-muted-foreground">{label}</p></div></CardContent></Card>}
 function Section({title,icon:Icon,empty,children}:{title:string;icon:typeof CalendarCheck;empty:string;children:React.ReactNode}){return <Card><CardHeader><CardTitle className="flex items-center gap-2"><Icon className="size-5 text-primary"/>{title}</CardTitle></CardHeader><CardContent className="overflow-x-auto p-0">{Array.isArray(children)&&children.length===0?<p className="px-6 pb-6 text-sm text-muted-foreground">{empty}</p>:children}</CardContent></Card>}
-function Table({headers,children}:{headers:string[];children:React.ReactNode}){const hasRows=Array.isArray(children)?children.length>0:Boolean(children);if(!hasRows)return <p className="px-6 pb-6 text-sm text-muted-foreground">No records found.</p>;return <table className="w-full min-w-[650px] text-sm"><thead><tr className="text-left text-muted-foreground">{headers.map((header)=><th key={header} className="p-4 font-medium">{header}</th>)}</tr></thead><tbody>{children}</tbody></table>}
+function Table({headers,children}:{headers:string[];children:React.ReactNode}){const hasRows=Array.isArray(children)?children.length>0:Boolean(children);if(!hasRows)return <p className="px-6 pb-6 text-sm text-muted-foreground">No records found.</p>;return <DataTable columns={[...([headers.map((header)=>({key: "7935", header: <>{header}</>}))].flat().filter(Boolean))]} rows={[...([children].flat().filter(Boolean))]} />}
 function Cell({children,className=""}:{children:React.ReactNode;className?:string}){return <td className={`p-4 ${className}`}>{children}</td>}

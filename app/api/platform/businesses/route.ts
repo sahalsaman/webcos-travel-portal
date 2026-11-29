@@ -29,7 +29,7 @@ export async function GET() {
     const model = await businessModel();
     const businesses = await model.find().sort({ createdAt: -1 }).lean();
     const db = mongoose.connection.useDb(configuredTenantDatabase(), { useCache: true });
-    const users = db.models.User || db.model("User", User.schema);
+    const users = db.models.PlatformOwner || db.model("PlatformOwner", User.schema, User.collection.name);
     const businessIds = businesses.map((business) => business._id);
     const ownerIds = businesses.map((business) => business.ownerId).filter(Boolean);
     // The second branch preserves editability for businesses created before

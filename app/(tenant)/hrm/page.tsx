@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { BadgeIndianRupee, KeyRound, UserCheck, UsersRound } from "lucide-react";
 import { AttendanceClockCard } from "@/components/attendance-clock-card";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/stat-card";
+import { StatusBadge } from "@/components/status-badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
+import { Button } from "@/components/button";
 import { listTenantEmployees, listTenantPayroll } from "@/lib/dashboard";
 import { formatINR } from "@/lib/utils";
 import type { EmployeeDTO, PayrollDTO } from "@/types";

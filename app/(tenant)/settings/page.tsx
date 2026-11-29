@@ -1,14 +1,14 @@
+import { DataTable } from "@/components/data-table";
 import Image from "next/image";
 import Link from "next/link";
-import { FileText, Megaphone, PlugZap, Settings, UserRound } from "lucide-react";
+import { FileText, Megaphone, PlugZap, Settings, UserRound,Pencil,Trash2 } from "lucide-react";
 import { connectDB } from "@/lib/db";
 import { getSettings } from "@/models/Settings";
 import { serialize } from "@/lib/utils";
 import { SettingsForm } from "@/components/tenant/settings-form";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { StatusBadge } from "@/components/dashboard/status-badge";
-import { OfferCardRowActions } from "@/components/tenant/offer-card-row-actions";
+import { Card, CardContent } from "@/components/card";
+import { EmptyState } from "@/components/empty-state";
+import { StatusBadge } from "@/components/status-badge";
 import { OfferCardDrawer } from "@/components/tenant/offer-card-drawer";
 import { ProfileSettings } from "@/components/tenant/profile-settings";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
@@ -19,6 +19,7 @@ import { QuotationSettingsForm } from "@/components/tenant/quotation-settings-fo
 import { IntegrationSettingsForm } from "@/components/tenant/integration-settings-form";
 import { BookingPdfSettingsForm } from "@/components/tenant/booking-pdf-settings-form";
 import { getBusiness, getBusinessCredentials } from "@/lib/business";
+import { TableRowActions } from "@/components/table-row-actions";
 
 const OFFER_FALLBACK = "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=200&q=60";
 
@@ -42,6 +43,13 @@ function sectionFromParams(params: SearchParams): SettingsSection {
   return SETTINGS_SECTIONS.some((item) => item.key === section)
     ? section as SettingsSection
     : "profile";
+}
+
+function OfferCardRowActions({ offer }: { offer: OfferCardDTO }) {
+  return <TableRowActions label="Banner slide actions" actions={[
+    { key: "edit", label: "Edit", icon: Pencil, render: trigger => <OfferCardDrawer offer={offer} trigger={trigger} /> },
+    { key: "delete", label: "Delete", icon: Trash2, destructive: true, api: `/api/offers/${offer._id}`, name: "Banner slide" },
+  ]} />;
 }
 
 export default async function TenantSettingsPage({
@@ -152,21 +160,8 @@ function OfferCardsSection({ offers }: { offers: OfferCardDTO[] }) {
       {offers.length ? (
         <Card>
           <CardContent className="overflow-x-auto p-0">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground">
-                  <th className="p-4 font-medium">Banner</th>
-                  <th className="p-4 font-medium">Target</th>
-                  <th className="p-4 font-medium">Order</th>
-                  <th className="p-4 font-medium">Status</th>
-                  <th className="p-4 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {offers.map((offer) => (
-                  <tr key={offer._id} className="border-b border-border/50 hover:bg-secondary/40">
-                    <td className="p-4">
-                      <div className="flex items-center gap-3">
+            <DataTable columns={[{key:"banner",header:"Banner"},{key:"target",header:"Target"},{key:"order",header:"Order"},{key:"status",header:"Status"},{key:"actions",header:"Actions"}]} rows={[...([offers.map((offer) => (
+                  ({id:String(offer._id),cells:[<div className="p-4"><div className="flex items-center gap-3">
                         <Image
                           src={offer.images?.[0] || OFFER_FALLBACK}
                           alt=""
@@ -178,16 +173,8 @@ function OfferCardsSection({ offers }: { offers: OfferCardDTO[] }) {
                           <p className="font-medium">{offer.title}</p>
                           <p className="line-clamp-1 text-xs text-muted-foreground">{offer.description}</p>
                         </div>
-                      </div>
-                    </td>
-                    <td className="p-4 text-muted-foreground">{offer.countryCode} · {offer.href}</td>
-                    <td className="p-4">{offer.sortOrder}</td>
-                    <td className="p-4"><StatusBadge status={offer.status} /></td>
-                    <td className="p-4"><OfferCardRowActions offer={offer} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      </div></div>,<div className="p-4 text-muted-foreground">{offer.countryCode}· {offer.href}</div>,<div className="p-4">{offer.sortOrder}</div>,<div className="p-4"><StatusBadge status={offer.status} /></div>,<div className="p-4"><OfferCardRowActions offer={offer} /></div>]})
+                ))].flat().filter(Boolean))]} />
           </CardContent>
         </Card>
       ) : (

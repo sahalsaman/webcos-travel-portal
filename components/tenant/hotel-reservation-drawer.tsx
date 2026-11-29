@@ -4,11 +4,11 @@ import { Loader2, Pencil, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/button";
+import { Input } from "@/components/input";
+import { Label } from "@/components/label";
+import { Select } from "@/components/select";
+import { Textarea } from "@/components/textarea";
 import { HOTEL_RESERVATION_STATUSES } from "@/lib/constants";
 import type { HotelReservationDTO, InventoryAssetDTO, LeadDTO, UserDTO } from "@/types";
 

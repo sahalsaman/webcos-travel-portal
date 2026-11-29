@@ -21,6 +21,7 @@ const requestSchema = z.object({
   checkOut: z.string().date(),
   rooms: z.number().int().min(1).max(10),
   guests: z.number().int().min(1).max(40),
+  selectedAddons: z.array(z.string().trim().min(1)).max(20).default([]),
   travelerDetails: z.object({
     name: z.string().trim().min(2),
     email: z.string().trim().email().transform((value) => value.toLowerCase()),

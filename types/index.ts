@@ -63,7 +63,11 @@ export interface ItineraryTransport {
 }
 
 export interface ItineraryHotel {
-  hotel_id: HotelDTO | string;
+  hotel_id?: HotelDTO | string | null;
+  name?: string;
+  description?: string;
+  image?: string;
+  temporary?: boolean;
 }
 
 export type ItineraryMeal = "breakfast" | "lunch" | "dinner";
@@ -284,7 +288,7 @@ export interface InventoryAssetDTO {
   taxLabel?: string;
   taxPercentage?: number;
   facilities: string[];
-  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; mealPlan?: string; capacity: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; seasonalPrices?: Array<{ name: string; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number }>; agentPrice?: number; amenities: string[] }>;
+  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; capacity: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; seasonalPrices?: Array<{ name: string; startDate?: string; endDate?: string; mealPlan?: string; adultPrice?: number; childPrice?: number; extraAdultPrice?: number; price: number; offerPrice?: number; agentPrice?: number }>; agentPrice?: number; amenities: string[] }>;
   additianalInclude?: Array<{ _id?: string; name: string; description: string; price: number }>;
   createdAt: string;
 }

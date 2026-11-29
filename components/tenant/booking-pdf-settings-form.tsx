@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileDown, LayoutTemplate, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/card";
 import { TemplateModal } from "@/components/tenant/quotation-settings-form";
 
 export function BookingPdfSettingsForm({ settings }: { settings: { bookingPdfTheme: string; bookingPdfColor: string } }) {

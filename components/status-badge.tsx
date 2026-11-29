@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/badge";
 
 type Variant = "default" | "accent" | "secondary" | "success" | "warning" | "destructive" | "outline";
 

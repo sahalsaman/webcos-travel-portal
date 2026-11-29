@@ -1,6 +1,7 @@
+import { DataTable } from "@/components/data-table";
 import { IndianRupee, CalendarCheck, Plane, Users } from "lucide-react";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { StatCard } from "@/components/stat-card";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/card";
 import { CsvExportButton, PrintButton } from "@/components/report-export";
 import {
   getTenantStats,
@@ -83,30 +84,9 @@ export default async function ReportsPage() {
           <CardTitle>Booking report ({bookingRows.length})</CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="p-2 font-medium">Booking</th>
-                <th className="p-2 font-medium">Package</th>
-                <th className="p-2 font-medium">Source</th>
-                <th className="p-2 font-medium">Amount</th>
-                <th className="p-2 font-medium">Status</th>
-                <th className="p-2 font-medium">Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bookingRows.slice(0, 25).map((r, i) => (
-                <tr key={i} className="border-b border-border/50">
-                  <td className="p-2 font-mono text-xs">{r.Booking}</td>
-                  <td className="p-2">{r.Package}</td>
-                  <td className="p-2 text-muted-foreground">{r.Source}</td>
-                  <td className="p-2">{formatINR(Number(r.Amount))}</td>
-                  <td className="p-2 capitalize">{r.Status}</td>
-                  <td className="p-2 text-muted-foreground">{r.Date}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable columns={[{key:"booking",header:"Booking"},{key:"package",header:"Package"},{key:"source",header:"Source"},{key:"amount",header:"Amount"},{key:"status",header:"Status"},{key:"date",header:"Date"}]} rows={[...([bookingRows.slice(0, 25).map((r, i) => (
+                ({id:String(i),cells:[<div className="p-2 font-mono text-xs">{r.Booking}</div>,<div className="p-2">{r.Package}</div>,<div className="p-2 text-muted-foreground">{r.Source}</div>,<div className="p-2">{formatINR(Number(r.Amount))}</div>,<div className="p-2 capitalize">{r.Status}</div>,<div className="p-2 text-muted-foreground">{r.Date}</div>]})
+              ))].flat().filter(Boolean))]} />
         </CardContent>
       </Card>
     </div>
