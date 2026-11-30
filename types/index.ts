@@ -272,6 +272,9 @@ export interface InventoryAssetDTO {
   kind: "hotel" | "vehicle";
   name: string;
   vehicleType?: string;
+  numberOfVehicle?: number;
+  remark?: string;
+  vehicles?: Array<{ name: string; type: string; numberOfVehicles: number; remark: string }>;
   image: string;
   images?: string[];
   description: string;

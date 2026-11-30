@@ -37,9 +37,11 @@ export function DataTable({ columns, rows, empty, label = "results", minWidth = 
 export type RowAction = { key: string; content: ReactNode; hidden?: boolean };
 export function RowActionMenu({ label = "Row actions", actions, children }: { label?: string; actions?: RowAction[]; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const trigger = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({top:0,left:0});
+  useEffect(() => { setMounted(true); }, []);
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => { if (!trigger.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false); };
@@ -49,7 +51,7 @@ export function RowActionMenu({ label = "Row actions", actions, children }: { la
     return () => {document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",escape);};
   },[open]);
   const items = actions?.filter((action) => !action.hidden).map((action) => <div key={action.key}>{action.content}</div>) ?? children;
-  return <div ref={trigger} className="relative inline-flex justify-end"><Button type="button" variant="ghost" size="icon" aria-label={label} aria-expanded={open} onClick={() => {const rect=trigger.current!.getBoundingClientRect();setPosition({top:Math.min(rect.bottom+4,window.innerHeight-240),left:Math.max(8,rect.right-160)});setOpen(value=>!value);}}><MoreVertical className="size-4"/></Button>{typeof document !== "undefined" ? createPortal(<div ref={menu} hidden={!open} style={{position:"fixed",top:position.top,left:position.left,width:160,zIndex:100}} className="rounded-lg border border-border bg-popover p-1 text-left shadow-lg [&_div.flex]:flex-col [&_div.flex]:items-stretch [&_div.flex]:gap-0 [&_button]:h-8 [&_button]:w-full [&_button]:justify-start [&_button]:gap-2 [&_button]:rounded-md [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-3 [&_button]:py-2 [&_button]:text-xs [&_button]:font-medium [&_button]:shadow-none [&_button:hover]:bg-secondary [&_button.text-destructive]:text-destructive [&_button.text-destructive:hover]:bg-destructive/10 [&_button_svg]:size-4 [&_a]:flex [&_a]:h-8 [&_a]:items-center [&_a]:gap-2 [&_a]:rounded-md [&_a]:px-3 [&_a]:py-2 [&_a]:text-xs [&_a]:font-medium [&_a:hover]:bg-secondary [&_a_svg]:size-4">{items}</div>,document.body) : null}</div>;
+  return <div ref={trigger} className="relative inline-flex justify-end"><Button type="button" variant="ghost" size="icon" aria-label={label} aria-expanded={open} onClick={() => {const rect=trigger.current!.getBoundingClientRect();setPosition({top:Math.min(rect.bottom+4,window.innerHeight-240),left:Math.max(8,rect.right-160)});setOpen(value=>!value);}}><MoreVertical className="size-4"/></Button>{mounted ? createPortal(<div ref={menu} hidden={!open} style={{position:"fixed",top:position.top,left:position.left,width:160,zIndex:100}} className="rounded-lg border border-border bg-popover p-1 text-left shadow-lg [&_div.flex]:flex-col [&_div.flex]:items-stretch [&_div.flex]:gap-0 [&_button]:h-8 [&_button]:w-full [&_button]:justify-start [&_button]:gap-2 [&_button]:rounded-md [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-3 [&_button]:py-2 [&_button]:text-xs [&_button]:font-medium [&_button]:shadow-none [&_button:hover]:bg-secondary [&_button.text-destructive]:text-destructive [&_button.text-destructive:hover]:bg-destructive/10 [&_button_svg]:size-4 [&_a]:flex [&_a]:h-8 [&_a]:items-center [&_a]:gap-2 [&_a]:rounded-md [&_a]:px-3 [&_a]:py-2 [&_a]:text-xs [&_a]:font-medium [&_a:hover]:bg-secondary [&_a_svg]:size-4">{items}</div>,document.body) : null}</div>;
 }
 
 
