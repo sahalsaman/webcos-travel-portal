@@ -3,7 +3,7 @@ import { DataTable } from "@/components/data-table";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, X, Loader2 } from "lucide-react";
+import { Pencil, Plus, Trash2, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/button";
 import { Input } from "@/components/input";
@@ -15,6 +15,7 @@ import { Card, CardContent } from "@/components/card";
 import { CurrencyPrice } from "@/components/currency-price";
 import { COUNTRY_OPTIONS } from "@/lib/constants";
 import { CloudinaryImageUrlsField } from "@/components/cloudinary-image-urls-field";
+import { TableRowActions } from "@/components/table-row-actions";
 import type { ActivityDTO, ActivityTypeDTO } from "@/types";
 
 const lines = (value: string) => value.split("\n").map((item) => item.trim()).filter(Boolean);
@@ -30,7 +31,7 @@ export function ActivityInventoryManager({ activities, types }: { activities: Ac
     </section>
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold">Activities</h2><p className="text-sm text-muted-foreground">Bookable experiences, prices and detail-page content.</p></div><Button variant="gradient" onClick={() => setActivityEditing(null)}><Plus className="size-4" />Add activity</Button></div>
-      <Card><CardContent className="overflow-x-auto p-0">{activities.length ? <DataTable columns={[{key:"activity",header:"Activity"},{key:"type",header:"Type"},{key:"price",header:"Price"},{key:"placement",header:"Placement"},{key:"status",header:"Status"},{key:"action",header:"Action"}]} rows={[...([activities.map((activity) => { const type = typeof activity.type === "string" ? null : activity.type; return ({id:String(activity._id),cells:[<div className="p-4"><p className="font-bold">{activity.title}</p><p className="text-xs text-muted-foreground">{activity.destination}, {activity.country}</p></div>,<div className="p-4">{type?.name ?? "—"}</div>,<div className="p-4 font-bold text-primary"><CurrencyPrice amount={activity.basePrice} /></div>,<div className="p-4"><div className="flex flex-wrap gap-1">{activity.seasonal ? <Badge variant="warning">Seasonal</Badge> : null}{activity.bestSelling ? <Badge variant="accent">Best-selling</Badge> : null}{activity.featured ? <Badge>Featured</Badge> : null}</div></div>,<div className="p-4"><Badge variant={activity.status === "active" ? "success" : "secondary"}>{activity.status}</Badge></div>,<div className="p-4 text-right"><Button size="sm" variant="outline" onClick={() => setActivityEditing(activity)}><Pencil className="size-3.5" />Edit</Button></div>]}); })].flat().filter(Boolean))]} /> : <div className="py-12 text-center text-sm text-muted-foreground">No activities configured.</div>}</CardContent></Card>
+      <Card><CardContent className="overflow-x-auto p-0">{activities.length ? <DataTable columns={[{key:"activity",header:"Activity"},{key:"type",header:"Type"},{key:"price",header:"Price"},{key:"placement",header:"Placement"},{key:"status",header:"Status"},{key:"action",header:"Action"}]} rows={[...([activities.map((activity) => { const type = typeof activity.type === "string" ? null : activity.type; return ({id:String(activity._id),cells:[<div className="p-4"><p className="font-bold">{activity.title}</p><p className="text-xs text-muted-foreground">{activity.destination}, {activity.country}</p></div>,<div className="p-4">{type?.name ?? "—"}</div>,<div className="p-4 font-bold text-primary"><CurrencyPrice amount={activity.basePrice} /></div>,<div className="p-4"><div className="flex flex-wrap gap-1">{activity.seasonal ? <Badge variant="warning">Seasonal</Badge> : null}{activity.bestSelling ? <Badge variant="accent">Best-selling</Badge> : null}{activity.featured ? <Badge>Featured</Badge> : null}</div></div>,<div className="p-4"><Badge variant={activity.status === "active" ? "success" : "secondary"}>{activity.status}</Badge></div>,<div className="p-4 text-right"><TableRowActions label={`Actions for ${activity.title}`} actions={[{key:"edit",label:"Edit",icon:Pencil,onClick:()=>setActivityEditing(activity)},{key:"delete",label:"Delete",icon:Trash2,destructive:true,api:`/api/tenant/activities/${activity._id}`,name:"Activity",confirmation:`Delete ${activity.title}? Activities with bookings cannot be deleted.`}]}/></div>]}); })].flat().filter(Boolean))]} /> : <div className="py-12 text-center text-sm text-muted-foreground">No activities configured.</div>}</CardContent></Card>
     </section>
     {typeEditing !== undefined ? <TypeDrawer item={typeEditing ?? undefined} onClose={() => setTypeEditing(undefined)} /> : null}
     {activityEditing !== undefined ? <ActivityDrawer item={activityEditing ?? undefined} types={types} onClose={() => setActivityEditing(undefined)} /> : null}

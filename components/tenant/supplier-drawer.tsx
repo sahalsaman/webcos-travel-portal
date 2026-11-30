@@ -8,7 +8,7 @@ import { Select } from "@/components/select";
 import { SupplierForm } from "@/components/supplier-form";
 import type { SupplierDTO } from "@/types";
 
-export function SupplierDrawer({ supplier, defaultType, supplierOptions, requireSupplierSelection = false }: { supplier?: SupplierDTO; defaultType?: SupplierDTO["type"]; supplierOptions?: SupplierDTO[]; requireSupplierSelection?: boolean }) {
+export function SupplierDrawer({ supplier, defaultType, supplierOptions, requireSupplierSelection = false, menuItem = false }: { supplier?: SupplierDTO; defaultType?: SupplierDTO["type"]; supplierOptions?: SupplierDTO[]; requireSupplierSelection?: boolean; menuItem?: boolean }) {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(supplier?._id ?? "");
   const editing = Boolean(supplier);
@@ -21,11 +21,12 @@ export function SupplierDrawer({ supplier, defaultType, supplierOptions, require
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size={menuItem ? "sm" : "icon"}
+          className={menuItem ? "w-full justify-start gap-2" : undefined}
           aria-label={`Edit ${supplier!.companyName}`}
           onClick={() => setOpen(true)}
         >
-          <Pencil className="size-4" />
+          <Pencil className="size-4" />{menuItem ? "Edit" : null}
         </Button>
       ) : (
         <Button type="button" variant="gradient" onClick={() => setOpen(true)}>

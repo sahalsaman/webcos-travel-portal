@@ -6,6 +6,7 @@ import "@/models";
 import Partner from "@/models/Partner";
 import PartnerTrip from "@/models/PartnerTrip";
 import Notification from "@/models/Notification";
+import Booking from "@/models/Booking";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -44,4 +45,17 @@ export async function PATCH(request: Request, { params }: Ctx) {
   } catch (err) {
     return handleError(err);
   }
+}
+
+export async function DELETE(_request: Request, { params }: Ctx) {
+  try {
+    await requireApiRole(["tenant", "tenant_employee"]);
+    const { id } = await params;
+    await connectDB();
+    if (await (await tenantModel(Booking)).exists({ partner: id })) return fail("This partner cannot be deleted because it has bookings.", 409);
+    const partner = await (await tenantModel(Partner)).findByIdAndDelete(id);
+    if (!partner) return fail("Partner not found", 404);
+    await (await tenantModel(PartnerTrip)).deleteMany({ partner: id });
+    return ok({ deleted: true });
+  } catch (error) { return handleError(error); }
 }

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Ban, RotateCcw, Loader2 } from "lucide-react";
-import { Button } from "@/components/button";
+import { Check, Ban, RotateCcw, Trash2 } from "lucide-react";
+import { TableRowActions } from "@/components/table-row-actions";
 
 export function PartnerActions({ id, status }: { id: string; status: string }) {
   const router = useRouter();
@@ -29,23 +29,9 @@ export function PartnerActions({ id, status }: { id: string; status: string }) {
     }
   }
 
-  return (
-    <div className="flex justify-end gap-2">
-      {loading ? <Loader2 className="size-4 animate-spin self-center" /> : null}
-      {status !== "approved" ? (
-        <Button size="sm" variant="default" onClick={() => update("approved")} disabled={loading}>
-          <Check className="size-4" /> Approve
-        </Button>
-      ) : null}
-      {status !== "suspended" ? (
-        <Button size="sm" variant="outline" onClick={() => update("suspended")} disabled={loading}>
-          <Ban className="size-4" /> Suspend
-        </Button>
-      ) : (
-        <Button size="sm" variant="outline" onClick={() => update("approved")} disabled={loading}>
-          <RotateCcw className="size-4" /> Reinstate
-        </Button>
-      )}
-    </div>
-  );
+  return <TableRowActions label="Partner actions" actions={[
+    ...(status !== "approved" ? [{ key: "approve", label: "Approve", icon: Check, onClick: () => update("approved"), disabled: loading }] : []),
+    status !== "suspended" ? { key: "suspend", label: "Suspend", icon: Ban, onClick: () => update("suspended"), disabled: loading } : { key: "reinstate", label: "Reinstate", icon: RotateCcw, onClick: () => update("approved"), disabled: loading },
+    { key: "delete", label: "Delete", icon: Trash2, destructive: true, api: `/api/tenant/partners/${id}`, name: "Partner", confirmation: "Delete this partner? This is available only when it has no bookings." },
+  ]} />;
 }

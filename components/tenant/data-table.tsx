@@ -25,7 +25,7 @@ export function DataTable({ columns, rows, empty, label = "results", minWidth = 
   function hasMenu(cell: ReactNode): boolean {
     if (!isValidElement<{children?: ReactNode}>(cell)) return false;
     const component = cell.type as {name?: string; displayName?: string};
-    if (cell.type === RowActionMenu || /RowActions$/.test(component.displayName ?? component.name ?? "")) return true;
+    if (cell.type === RowActionMenu || /Actions$/.test(component.displayName ?? component.name ?? "")) return true;
     return Children.toArray(cell.props.children).some(hasMenu);
   }
   dataRows.forEach((row) => { row.cells = row.cells.map((cell, index) => actionColumns.has(index) && dataColumns[index]?.actionMenu !== false && cell && !hasMenu(cell) ? <RowActionMenu key={index}>{cell}</RowActionMenu> : cell); });

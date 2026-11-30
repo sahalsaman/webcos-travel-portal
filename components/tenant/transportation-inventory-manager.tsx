@@ -13,13 +13,14 @@ import { Input } from "@/components/input";
 import { Label } from "@/components/label";
 import { Select } from "@/components/select";
 import { Textarea } from "@/components/textarea";
+import { InventoryActions } from "@/components/tenant/inventory-actions";
 import type { InventoryAssetDTO, SupplierDTO } from "@/types";
 
 export function TransportationInventoryManager({ items, suppliers }: { items: InventoryAssetDTO[]; suppliers: SupplierDTO[] }) {
   const [editing, setEditing] = useState<InventoryAssetDTO | null | undefined>();
   return <div className="space-y-5">
     <div className="flex items-center justify-between"><div><h2 className="text-xl font-bold">Transportation</h2><p className="text-sm text-muted-foreground">Manage vehicles used in package itineraries.</p></div><Button onClick={() => setEditing(null)}><Plus className="size-4" />Add transportation</Button></div>
-    {items.length ? <Card><CardContent className="overflow-x-auto p-0"><DataTable columns={[{ key: "name", header: "Name" }, { key: "supplier", header: "Supplier" }, { key: "type", header: "Type" }, { key: "action", header: "" }]} rows={items.map((item) => ({ id: String(item._id), cells: [<div key="name" className="p-4 font-semibold">{item.name}</div>, <div key="supplier" className="p-4">{typeof item.supplier === "string" ? "—" : item.supplier.companyName}</div>, <div key="type" className="p-4 text-sm text-muted-foreground">{item.vehicleType || "—"}</div>, <div key="action" className="p-4 text-right"><Button variant="ghost" onClick={() => setEditing(item)} aria-label={`Edit ${item.name}`}><Pencil className="size-4" /><span>Edit</span></Button></div>] }))} /></CardContent></Card> : <EmptyState icon={Truck} title="No transportation added" action={<Button onClick={() => setEditing(null)}>Add transportation</Button>} />}
+    {items.length ? <Card><CardContent className="overflow-x-auto p-0"><DataTable columns={[{ key: "name", header: "Name" }, { key: "supplier", header: "Supplier" }, { key: "type", header: "Type" }, { key: "action", header: "" }]} rows={items.map((item) => ({ id: String(item._id), cells: [<div key="name" className="p-4 font-semibold">{item.name}</div>, <div key="supplier" className="p-4">{typeof item.supplier === "string" ? "—" : item.supplier.companyName}</div>, <div key="type" className="p-4 text-sm text-muted-foreground">{item.vehicleType || "—"}</div>, <div key="action" className="p-4 text-right"><InventoryActions id={item._id} name={item.name} kind="vehicle" onEdit={() => setEditing(item)} /></div>] }))} /></CardContent></Card> : <EmptyState icon={Truck} title="No transportation added" action={<Button onClick={() => setEditing(null)}>Add transportation</Button>} />}
     {editing !== undefined ? <TransportationDrawer asset={editing} suppliers={suppliers} close={() => setEditing(undefined)} /> : null}
   </div>;
 }
