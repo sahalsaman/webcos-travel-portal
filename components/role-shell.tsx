@@ -59,7 +59,7 @@ const NAVS: Record<string, { label: string; items: NavItem[] }> = {
         { href: "/hrm/employees", label: "Employees", icon: Users },
       ] },
       { href: "/finance", label: "Finance", icon: Wallet, accessKey: "finance", children: [
-        { href: "/finance", label: "Overview", icon: LayoutDashboard },
+        { href: "/finance", label: "Overview", icon: LayoutDashboard, exact: true },
         { href: "/finance/earnings", label: "Earnings", icon: Wallet },
         { href: "/finance/expenses", label: "Expenses", icon: Wallet },
         { href: "/finance/invoices", label: "Invoices", icon: FileBarChart },

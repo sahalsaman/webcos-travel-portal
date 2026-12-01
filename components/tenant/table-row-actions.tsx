@@ -86,8 +86,10 @@ export function TableRowActions({ label = "Row actions", actions }: {
           </Button>
         );
 
-        if (action.render && !disabled)
-          return <div key={action.key}>{action.render(trigger)}</div>;
+        if (action.render && !disabled) {
+          const renderedTrigger = <Button {...props} type="button">{content}</Button>;
+          return <div key={action.key}>{action.render(renderedTrigger)}</div>;
+        }
 
         if (action.href && !disabled)
           return <Button key={action.key} {...props} asChild><Link href={action.href}>{content}</Link></Button>;

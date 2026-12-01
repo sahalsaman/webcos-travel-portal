@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/card";
 import { EmptyState } from "@/components/empty-state";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { EmployeeDTO, PayrollDTO } from "@/types";
+import { PayrollRowActions } from "@/components/tenant/payroll-row-actions";
+import { SalaryExpenseDrawer } from "@/components/tenant/salary-expense-drawer";
 
 function employeeDetails(payroll: PayrollDTO) {
   return typeof payroll.employee === "string" ? null : payroll.employee;
@@ -24,13 +26,13 @@ export function PayrollSection({ payroll, employees, canManage = true, filters }
           <h2 className="text-xl font-bold">Employee Payroll</h2>
           <p className="text-muted-foreground">{payroll.length} payroll records</p>
         </div>
-        {canManage && <PayrollDrawer employees={employees} />}
+        {canManage && <div className="flex gap-2"><SalaryExpenseDrawer payroll={payroll} /><PayrollDrawer employees={employees} /></div>}
       </div>
       {filters}
       {payroll.length ? (
         <Card>
           <CardContent className="overflow-x-auto p-0">
-            <DataTable columns={[{key:"employee",header:"Employee"},{key:"month",header:"Month"},{key:"salary",header:"Salary"},{key:"allowances",header:"Allowances"},{key:"deductions",header:"Deductions"},{key:"net-pay",header:"Net pay"},{key:"payment",header:"Payment"},{key:"status",header:"Status"},...([canManage && ({key: "2148", header: <>Action</>})].flat().filter(Boolean))]} rows={[...([payroll.map((item) => {
+            <DataTable columns={[{key:"employee",header:"Employee"},{key:"month",header:"Month"},{key:"salary",header:"Salary"},{key:"allowances",header:"Allowances"},{key:"deductions",header:"Deductions"},{key:"net-pay",header:"Net pay"},{key:"payment",header:"Payment"},{key:"status",header:"Status"},...([canManage && ({key: "2148", header: <>Action</>,actionMenu:false})].flat().filter(Boolean))]} rows={[...([payroll.map((item) => {
                   const employee = employeeDetails(item);
                   return (
                     <tr key={item._id} className="border-b border-border/50 hover:bg-secondary/40">
@@ -42,7 +44,7 @@ export function PayrollSection({ payroll, employees, canManage = true, filters }
                       <td className="p-4 font-bold">{formatINR(item.netPay)}</td>
                       <td className="p-4 text-muted-foreground"><p>{item.paymentDate ? formatDate(item.paymentDate) : "Not paid"}</p><p className="text-xs">{item.paymentReference || "—"}</p></td>
                       <td className="p-4"><StatusBadge status={item.status} /></td>
-                      {canManage && <td className="p-4 text-right"><PayrollDrawer payroll={item} employees={employees} /></td>}
+                      {canManage && <td className="p-4 text-right"><PayrollRowActions payroll={item} employees={employees} /></td>}
                     </tr>
                   );
                 })].flat().filter(Boolean))]} />

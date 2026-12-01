@@ -87,7 +87,7 @@ export function EmployeeForm({ employee, onSaved, onCancel }: { employee?: Emplo
 
     setLoading(true);
     try {
-      const res = await fetch(editing ? `/api/employees/${employee!._id}` : "/api/employees", {
+      const res = await fetch(editing ? `/api/tenant/employees/${employee!._id}` : "/api/tenant/employees", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

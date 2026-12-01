@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/empty-state";
 import { listTenantCampaigns } from "@/lib/dashboard";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { CampaignDTO } from "@/types";
+import { CampaignRowActions } from "@/components/tenant/list-row-actions";
 
 export default async function TenantCampaignsPage() {
   const campaigns = (await listTenantCampaigns()) as CampaignDTO[];
@@ -25,8 +26,8 @@ export default async function TenantCampaignsPage() {
       {campaigns.length ? (
         <Card>
           <CardContent className="overflow-x-auto p-0">
-            <DataTable columns={[{key:"campaign",header:"Campaign"},{key:"channel",header:"Channel"},{key:"audience",header:"Audience"},{key:"schedule",header:"Schedule"},{key:"budget-spent",header:"Budget / Spent"},{key:"leads",header:"Leads"},{key:"status",header:"Status"},{key:"action",header:"Action"}]} rows={[...([campaigns.map((campaign) => (
-                  ({id:String(campaign._id),cells:[<div className="p-4"><p className="font-medium">{campaign.name}</p><p className="text-xs text-muted-foreground">{campaign.owner || "No owner assigned"}</p></div>,<div className="p-4">{campaign.channel}</div>,<div className="max-w-56 p-4 text-muted-foreground"><p className="line-clamp-2">{campaign.targetAudience}</p></div>,<div className="p-4 text-muted-foreground"><p>{formatDate(campaign.startDate)}</p><p className="text-xs">to {campaign.endDate ? formatDate(campaign.endDate) : "Open ended"}</p></div>,<div className="p-4"><p className="font-medium">{formatINR(campaign.budget)}</p><p className="text-xs text-muted-foreground">Spent {formatINR(campaign.spent)}</p></div>,<div className="p-4"><Link href={`/lms/leads?campaign=${campaign._id}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline"><UsersRound className="size-4" />{campaign.leadCount ?? 0}</Link></div>,<div className="p-4"><StatusBadge status={campaign.status} /></div>,<div className="p-4 text-right"><CampaignDrawer campaign={campaign} /></div>]})
+            <DataTable columns={[{key:"campaign",header:"Campaign"},{key:"channel",header:"Channel"},{key:"audience",header:"Audience"},{key:"schedule",header:"Schedule"},{key:"budget-spent",header:"Budget / Spent"},{key:"leads",header:"Leads"},{key:"status",header:"Status"},{key:"action",header:"Action",actionMenu:false}]} rows={[...([campaigns.map((campaign) => (
+                  ({id:String(campaign._id),cells:[<div className="p-4"><p className="font-medium">{campaign.name}</p><p className="text-xs text-muted-foreground">{campaign.owner || "No owner assigned"}</p></div>,<div className="p-4">{campaign.channel}</div>,<div className="max-w-56 p-4 text-muted-foreground"><p className="line-clamp-2">{campaign.targetAudience}</p></div>,<div className="p-4 text-muted-foreground"><p>{formatDate(campaign.startDate)}</p><p className="text-xs">to {campaign.endDate ? formatDate(campaign.endDate) : "Open ended"}</p></div>,<div className="p-4"><p className="font-medium">{formatINR(campaign.budget)}</p><p className="text-xs text-muted-foreground">Spent {formatINR(campaign.spent)}</p></div>,<div className="p-4"><Link href={`/lms/leads?campaign=${campaign._id}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline"><UsersRound className="size-4" />{campaign.leadCount ?? 0}</Link></div>,<div className="p-4"><StatusBadge status={campaign.status} /></div>,<div className="p-4 text-right"><CampaignRowActions campaign={campaign} /></div>]})
                 ))].flat().filter(Boolean))]} />
           </CardContent>
         </Card>

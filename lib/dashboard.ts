@@ -46,7 +46,9 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 async function hrEmployeeScope() {
   const user = await getCurrentUser();
-  if (!user || user.role === "admin") return null;
+  // Tenant owners manage the entire employee directory. Restrict only employee
+  // accounts to their own record unless they have HR manager access.
+  if (!user || user.role === "admin" || user.role === "tenant") return null;
   if (user.role !== "tenant_employee") return { _id: null };
   const employee = await (await tenantModel(Employee)).findOne({ user: user.id, status: "active", portalAccess: true })
     .select("_id hrAccess")

@@ -53,7 +53,7 @@ export function PayrollForm({ payroll, employees, onSaved, onCancel }: { payroll
     event.preventDefault();
     setLoading(true);
     try {
-      const response = await fetch(editing ? `/api/payroll/${payroll!._id}` : "/api/payroll", {
+      const response = await fetch(editing ? `/api/tenant/payroll/${payroll!._id}` : "/api/tenant/payroll", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, basicSalary: Number(form.basicSalary), allowances: Number(form.allowances), deductions: Number(form.deductions) }),

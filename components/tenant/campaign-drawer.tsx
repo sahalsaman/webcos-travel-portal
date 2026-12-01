@@ -1,18 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { CampaignForm } from "@/components/campaign-form";
 import type { CampaignDTO } from "@/types";
 
-export function CampaignDrawer({ campaign }: { campaign?: CampaignDTO }) {
+export function CampaignDrawer({ campaign, trigger }: { campaign?: CampaignDTO; trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const editing = Boolean(campaign);
 
   return (
     <>
-      {editing ? (
+      {trigger ? <span onClick={() => setOpen(true)}>{trigger}</span> : editing ? (
         <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${campaign!.name}`} onClick={() => setOpen(true)}>
           <Pencil className="size-4" />
         </Button>

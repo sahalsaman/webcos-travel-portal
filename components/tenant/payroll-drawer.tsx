@@ -1,17 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { PayrollForm } from "@/components/payroll-form";
 import type { EmployeeDTO, PayrollDTO } from "@/types";
 
-export function PayrollDrawer({ payroll, employees }: { payroll?: PayrollDTO; employees: EmployeeDTO[] }) {
+export function PayrollDrawer({ payroll, employees, trigger }: { payroll?: PayrollDTO; employees: EmployeeDTO[]; trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const editing = Boolean(payroll);
   return (
     <>
-      {editing ? (
+      {trigger ? <span onClick={() => setOpen(true)}>{trigger}</span> : editing ? (
         <Button type="button" variant="ghost" size="icon" aria-label="Edit payroll" onClick={() => setOpen(true)}><Pencil className="size-4" /></Button>
       ) : (
         <Button type="button" variant="gradient" onClick={() => setOpen(true)}><Plus className="size-4" /> Add Payroll</Button>
