@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, Megaphone, PlugZap, Settings, UserRound } from "lucide-react";
+import { FileText, PlugZap, Settings, UserRound } from "lucide-react";
 import { connectDB } from "@/lib/db";
 import { getSettings } from "@/models/Settings";
 import { serialize } from "@/lib/utils";
@@ -8,19 +8,15 @@ import { Card, CardContent } from "@/components/card";
 import { ProfileSettings } from "@/components/tenant/profile-settings";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { getCurrentUser } from "@/lib/session";
-import { listTenantOfferCards } from "@/lib/dashboard";
-import type { OfferCardDTO } from "@/types";
 import { QuotationSettingsForm } from "@/components/tenant/quotation-settings-form";
 import { IntegrationSettingsForm } from "@/components/tenant/integration-settings-form";
 import { BookingPdfSettingsForm } from "@/components/tenant/booking-pdf-settings-form";
 import { getBusiness, getBusinessCredentials } from "@/lib/business";
-import { OfferCardsSection } from "@/components/tenant/offer-cards-section";
 
 const SETTINGS_SECTIONS = [
   { key: "profile", label: "Profile", icon: UserRound },
   { key: "platform", label: "Platform Configuration", icon: Settings },
   { key: "templates", label: "Templates", icon: FileText },
-  { key: "offers", label: "Banner Slides", icon: Megaphone },
   { key: "integrations", label: "Integrations", icon: PlugZap },
 ] as const;
 
@@ -54,7 +50,6 @@ export default async function TenantSettingsPage({
     /* fall back to defaults if DB unavailable */
   }
 
-  const offers = activeSection === "offers" ? await listTenantOfferCards() : [];
   const business = activeSection === "profile" || activeSection === "integrations" ? await getBusiness() : null;
   const integrations = activeSection === "integrations" && business ? await getBusinessCredentials(business) : [];
 
@@ -78,7 +73,6 @@ export default async function TenantSettingsPage({
         />
       ) : null}
 
-      {activeSection === "offers" ? <OfferCardsSection offers={offers as OfferCardDTO[]} /> : null}
 
       {activeSection === "templates" ? (
         <> <BookingPdfSettingsForm settings={{ bookingPdfTheme: settings.bookingPdfTheme, bookingPdfColor: settings.bookingPdfColor }} />

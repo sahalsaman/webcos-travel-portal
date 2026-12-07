@@ -19,6 +19,8 @@ import {
   BriefcaseBusiness,
   Stars,
   Plane,
+  Globe,
+  BellRing,
 } from "lucide-react";
 import { DashboardShell, type NavItem } from "@/components/shell";
 import { hasTenantPortalPageAccess, type TenantPortalPageKey } from "@/lib/constants";
@@ -68,6 +70,8 @@ const NAVS: Record<string, { label: string; items: NavItem[] }> = {
       { href: "/reports", label: "Reports", icon: FileBarChart, accessKey: "reports" },
       { href: "/campaigns", label: "Marketing Campaigns", icon: Megaphone, accessKey: "campaigns" },
       { href: "/settings", label: "Settings", icon: Settings, accessKey: "settings" },
+      { href: "/site", label: "Site", icon: Globe, accessKey: "site" },
+      { href: "/admin-reminder", label: "Admin Reminder", icon: BellRing, accessKey: "adminReminder" },
     ],
   },
 
@@ -88,7 +92,7 @@ export function RoleShell({
 }) {
   const cfg = role === "tenant_employee" ? NAVS.tenant : NAVS[role];
   const allowed = accessPages ?? null;
-  const featureKeyForNav: Record<string, string> = { dashboard: "dashboard", ai: "AiAssistant", lms: "bookingsLms", users: "bookingsLms", inventory: "Inventory", hrm: "hrm", finance: "finance", reputation: "orm", reports: "reports", campaigns: "marketingCampaigns", settings: "settings" };
+  const featureKeyForNav: Record<string, string> = { dashboard: "dashboard", ai: "AiAssistant", lms: "bookingsLms", users: "bookingsLms", inventory: "Inventory", hrm: "hrm", finance: "finance", reputation: "orm", reports: "reports", campaigns: "marketingCampaigns", settings: "settings", site: "site", adminReminder: "adminReminder" };
   const featureItems = featureAccess ? cfg.items.filter((item) => !item.accessKey || featureAccess[featureKeyForNav[item.accessKey]] !== false) : cfg.items;
   const canAccess = (key?: string) => !allowed || !key || hasTenantPortalPageAccess(allowed, key as TenantPortalPageKey);
   const items = featureItems.flatMap((item) => {

@@ -10,7 +10,7 @@ import { handleError, ok, fail } from "@/lib/api";
 import User from "@/models/User";
 import { SUBSCRIPTION_PLANS } from "@/lib/constants";
 const planNames = SUBSCRIPTION_PLANS.map((plan) => plan.plan) as [string, ...string[]];
-const featureAccessSchema = z.object({ dashboard: z.boolean(), AiAssistant: z.boolean(), bookingsLms: z.boolean(), Inventory: z.boolean(), hrm: z.boolean(), finance: z.boolean(), orm: z.boolean(), reports: z.boolean(), marketingCampaigns: z.boolean(), settings: z.boolean() });
+const featureAccessSchema = z.object({ dashboard: z.boolean(), AiAssistant: z.boolean(), bookingsLms: z.boolean(), Inventory: z.boolean(), hrm: z.boolean(), finance: z.boolean(), orm: z.boolean(), reports: z.boolean(), marketingCampaigns: z.boolean(), settings: z.boolean(), site: z.boolean(), adminReminder: z.boolean() });
 const schema = z.object({
   name: z.string().trim().min(2).max(100),
   slug: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/),
@@ -21,7 +21,7 @@ const schema = z.object({
   adminName: z.string().trim().min(2), adminEmail: z.email().toLowerCase(), adminPhoneCountryCode: z.string().trim().default("+91"), adminPhone: z.string().trim().min(7), adminPassword: z.string().min(12).max(128),
   currency: z.string().trim().length(3).default("INR"),
   plan: z.enum(planNames).default("basic"), monthlyAmount: z.coerce.number().nonnegative().optional(), setupFee: z.coerce.number().nonnegative().optional(), setupPaidAmount: z.coerce.number().nonnegative().optional(),
-  featureAccess: featureAccessSchema.default({ dashboard: true, AiAssistant: true, bookingsLms: true, Inventory: true, hrm: true, finance: true, orm: true, reports: true, marketingCampaigns: true, settings: true }),
+  featureAccess: featureAccessSchema.default({ dashboard: true, AiAssistant: true, bookingsLms: true, Inventory: true, hrm: true, finance: true, orm: true, reports: true, marketingCampaigns: true, settings: true, site: true, adminReminder: true }),
 });
 export async function GET() {
   try {
@@ -103,12 +103,15 @@ export async function PATCH(request: Request) {
     }
 
     const db = mongoose.connection.useDb(configuredTenantDatabase(), { useCache: true });
-    const users = db.models.User || db.model("User", User.schema);
+    // Use the same model and collection as GET.  In a hot-reloaded process a
+    // generic User model can be attached to a different connection/model
+    // cache, which caused owner phone changes to be accepted but not persisted.
+    const users = db.models.PlatformOwner || db.model("PlatformOwner", User.schema, User.collection.name);
     const ownerUpdates: Record<string, string> = {};
-    if (input.adminName) ownerUpdates.name = input.adminName;
-    if (input.adminEmail) ownerUpdates.email = input.adminEmail;
-    if (input.adminPhone) ownerUpdates.phone = input.adminPhone;
-    if (input.adminPhoneCountryCode) ownerUpdates.countryCode = input.adminPhoneCountryCode;
+    if (input.adminName !== undefined) ownerUpdates.name = input.adminName;
+    if (input.adminEmail !== undefined) ownerUpdates.email = input.adminEmail;
+    if (input.adminPhone !== undefined) ownerUpdates.phone = input.adminPhone;
+    if (input.adminPhoneCountryCode !== undefined) ownerUpdates.countryCode = input.adminPhoneCountryCode;
 
     if (input.tenantNewPassword) {
       const admins = await platformAdminModel();
@@ -117,8 +120,14 @@ export async function PATCH(request: Request) {
       ownerUpdates.password = await bcrypt.hash(input.tenantNewPassword, 12);
     }
     if (Object.keys(ownerUpdates).length) {
+      // Support both current ownerId links and tenant records created before
+      // ownerId existed.  This mirrors the owner lookup used by GET.
+      const ownerFilter = { $or: [
+        ...(businessRecord.ownerId ? [{ _id: businessRecord.ownerId }] : []),
+        { businessId: businessRecord._id, role: "tenant" },
+      ] };
       const owner = await users.findOneAndUpdate(
-        businessRecord.ownerId ? { _id: businessRecord.ownerId, role: "tenant", businessId: businessRecord._id } : { role: "tenant", businessId: businessRecord._id },
+        ownerFilter,
         { $set: ownerUpdates },
         { new: true },
       );

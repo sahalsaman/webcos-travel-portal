@@ -18,6 +18,12 @@ const BusinessSchema = new Schema({
   currency: { type: String, default: "INR" },
   logoUrl: { type: String, default: "" },
   primaryColor: { type: String, default: "#0060e6" },
+  domainConfig: {
+    domain: { type: String, default: "", trim: true, lowercase: true },
+    cnameName: { type: String, default: "", trim: true, lowercase: true },
+    cnameValue: { type: String, default: "", trim: true, lowercase: true },
+    configuredAt: { type: Date, default: null },
+  },
   credentials: [{
     platform: { type: String, enum: CREDENTIOL_PLATFORM, required: true },
     name: { type: String, trim: true, default: "" },
@@ -63,6 +69,8 @@ const BusinessSchema = new Schema({
     reports: { type: Boolean, default: true },
     marketingCampaigns: { type: Boolean, default: true },
     settings: { type: Boolean, default: true },
+    site: { type: Boolean, default: true },
+    adminReminder: { type: Boolean, default: true },
   }
 }, { timestamps: true });
 

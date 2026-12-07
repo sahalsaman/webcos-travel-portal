@@ -73,15 +73,33 @@ async function benzyJson(url: string, token: string, payload: Json, label: strin
   return body;
 }
 
-export async function searchBenzyFlights(payload: Json) {
+export async function searchBenzyFlights(payload: Json): Promise<Json> {
   const { credential, searchUrl, resultUrl } = await config();
   const signature = await getToken();
   // Benzy routes one-way and return searches through different supplier sources.
   // Enforce this on the server so a stale storefront bundle cannot submit a
   // one-way (`CF`) request with a return date.
   const trips = Array.isArray(payload.Trips) ? payload.Trips : [];
+  const isMultiCity = trips.length > 1;
   const isRoundTrip = trips.some((trip) => typeof trip === "object" && trip !== null && typeof (trip as Json).ReturnDate === "string" && Boolean((trip as Json).ReturnDate));
   const requestedFareType = String(payload.FareType || "").toUpperCase();
+  // Benzy's documented domestic multi-city flow is a set of independent
+  // one-way searches and bookings. Preserve each leg's result/TUI instead of
+  // sending an unsupported MC fare type or several ON trips in one request.
+  if (isMultiCity) {
+    const legs = await Promise.all(trips.map((trip) => searchBenzyFlights({
+      ...payload,
+      FareType: "ON",
+      Source: "CF",
+      Trips: [trip],
+    })));
+    return {
+      Code: "200",
+      MultiCity: true,
+      TUI: legs.map((leg) => leg.TUI).find((tui): tui is string => typeof tui === "string" && tui.length > 0) || "",
+      Trips: legs,
+    };
+  }
   if ((requestedFareType === "RT" || requestedFareType === "RS") && !isRoundTrip) {
     throw new Error("A return date is required for a round-trip flight search.");
   }
@@ -89,9 +107,8 @@ export async function searchBenzyFlights(payload: Json) {
     if (!trip || typeof trip !== "object") return trip;
     return { ...(trip as Json), ReturnDate: isRoundTrip ? String((trip as Json).ReturnDate || "") : "" };
   });
-  // Benzy validates FareType and ReturnDate together. Never forward a stale
-  // one-way fare type with a return date: ON must always have an empty return
-  // date; normal/special returns use RT/RS respectively.
+  // Benzy validates FareType and ReturnDate together. ON must always have an
+  // empty return date; normal/special returns use RT/RS respectively.
   const fareType = isRoundTrip ? (requestedFareType === "RS" ? "RS" : "RT") : "ON";
   const accepted = await benzyJson(searchUrl, signature.token, { ...payload, FareType: fareType, Trips: normalizedTrips, Source: isRoundTrip ? "LV" : "CF", TUI: payload.TUI || signature.tui, ClientID: credential.name }, "Benzy flight search");
   const tui = typeof accepted.TUI === "string" ? accepted.TUI : "";

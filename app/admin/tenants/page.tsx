@@ -23,7 +23,7 @@ type Tenant = {
   createdAt?: string;
 };
 const TENANT_FEATURES = [
-  ["dashboard", "Dashboard"], ["AiAssistant", "AI Assistant"], ["bookingsLms", "Bookings & LMS"], ["Inventory", "Inventory"], ["hrm", "HRM"], ["finance", "Finance"], ["orm", "ORM"], ["reports", "Reports"], ["marketingCampaigns", "Marketing campaigns"], ["settings", "Settings"],
+  ["dashboard", "Dashboard"], ["AiAssistant", "AI Assistant"], ["bookingsLms", "Bookings & LMS"], ["Inventory", "Inventory"], ["hrm", "HRM"], ["finance", "Finance"], ["orm", "ORM"], ["reports", "Reports"], ["marketingCampaigns", "Marketing campaigns"], ["settings", "Settings"], ["site", "Site"], ["adminReminder", "Admin Reminder"],
 ] as const;
 const featureAccessFromForm = (form: FormData) => Object.fromEntries(TENANT_FEATURES.map(([key]) => [key, form.get(`feature-${key}`) === "on"]));
 
@@ -177,18 +177,21 @@ function TenantForm({ mode, tenant, busy, onSubmit, onCancel }: { mode: "invite"
   const invite = mode === "invite";
   return (
     <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
-      <Field label="Agency name"><input required name="name" defaultValue={tenant?.name} className={inputClassName} /></Field>
-      <Field label="Agency website"><input required name="siteUrl" type="url" defaultValue={tenant?.siteUrl} className={inputClassName} /></Field>
-
-      <Field label="Tenant slug"><input required name="slug" defaultValue={tenant?.slug} className={inputClassName} /></Field>
-      <Field label="Portal host"><input required name="host" defaultValue={tenant?.hosts[0]} placeholder="portal.example.com" className={inputClassName} /></Field>
-      <Field label="Tenant owner"><input required name="adminName" defaultValue={tenant?.owner?.name} className={inputClassName} /></Field>
-      <Field label="Owner email"><input required name="adminEmail" type="email" defaultValue={tenant?.owner?.email} className={inputClassName} /></Field>
-      <Field label="Owner country code"><Select name="adminPhoneCountryCode" defaultValue={tenant?.owner?.countryCode || "+91"} className={inputClassName}><option value="+91">+91 India</option><option value="+1">+1 USA / Canada</option><option value="+44">+44 United Kingdom</option><option value="+971">+971 UAE</option></Select></Field>
-      <Field label="Owner phone"><input required name="adminPhone" type="tel" defaultValue={tenant?.owner?.phone} className={inputClassName} /></Field>
-      {invite && <>
-        <Field label="Temporary password"><input required name="adminPassword" type="password" minLength={12} className={inputClassName} /></Field>
-      </>}
+      <fieldset className="grid gap-4 rounded-xl border p-4 sm:col-span-2 sm:grid-cols-2">
+        <legend className="px-1 text-sm font-semibold">Business</legend>
+        <Field label="Agency name"><input required name="name" defaultValue={tenant?.name} className={inputClassName} /></Field>
+        <Field label="Agency website"><input required name="siteUrl" type="url" defaultValue={tenant?.siteUrl} className={inputClassName} /></Field>
+        <Field label="Tenant slug"><input required name="slug" defaultValue={tenant?.slug} className={inputClassName} /></Field>
+        <Field label="Portal host"><input required name="host" defaultValue={tenant?.hosts[0]} placeholder="portal.example.com" className={inputClassName} /></Field>
+      </fieldset>
+      <fieldset className="grid gap-4 rounded-xl border p-4 sm:col-span-2 sm:grid-cols-2">
+        <legend className="px-1 text-sm font-semibold">Tenant owner user</legend>
+        <Field label="Owner name"><input required name="adminName" defaultValue={tenant?.owner?.name} className={inputClassName} /></Field>
+        <Field label="Owner email"><input required name="adminEmail" type="email" defaultValue={tenant?.owner?.email} className={inputClassName} /></Field>
+        <Field label="Owner country code"><Select name="adminPhoneCountryCode" defaultValue={tenant?.owner?.countryCode || "+91"} className={inputClassName}><option value="+91">+91 India</option><option value="+1">+1 USA / Canada</option><option value="+44">+44 United Kingdom</option><option value="+971">+971 UAE</option></Select></Field>
+        <Field label="Owner phone"><input required name="adminPhone" type="tel" defaultValue={tenant?.owner?.phone} className={inputClassName} /></Field>
+        {invite && <Field label="Temporary password"><input required name="adminPassword" type="password" minLength={12} className={inputClassName} /></Field>}
+      </fieldset>
       <Field label="Subscription plan"><Select name="plan" defaultValue={tenant?.subscription?.plan || "basic"} className={inputClassName}>{SUBSCRIPTION_PLANS.map((plan) => <option key={plan.plan} value={plan.plan}>{plan.label} — ₹{plan.price}/month</option>)}</Select></Field>
       <Field label="Business currency"><Select name="currency" defaultValue={tenant?.currency || "INR"} className={inputClassName}><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound Sterling</option></Select></Field>
       <Field label="Setup amount"><input name="setupFee" type="number" min="0" defaultValue={tenant?.subscription?.setupFee ?? SUBSCRIPTION_PLANS[0].setupFee} className={inputClassName} /></Field>

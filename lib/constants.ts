@@ -94,6 +94,8 @@ export const TENANT_PORTAL_PAGES = [
   { key: "reputation", label: "ORM", href: "/reputation" },
   { key: "reports", label: "Reports", href: "/reports" },
   { key: "campaigns", label: "Marketing Campaigns", href: "/campaigns" },
+  { key: "site", label: "Site", href: "/site" },
+  { key: "adminReminder", label: "Admin Reminder", href: "/admin-reminder" },
   { key: "settings", label: "Settings", href: "/settings" },
 ] as const;
 export type TenantPortalPageKey = (typeof TENANT_PORTAL_PAGES)[number]["key"];

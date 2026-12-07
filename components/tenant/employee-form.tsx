@@ -26,7 +26,7 @@ const ACCESS_GROUPS: Array<{ key: TenantPortalPageKey; label: string; children: 
   { key: "users", label: "Users", children: [{ key: "usersCustomers", label: "Customers" }, { key: "usersPartners", label: "Partners" }, { key: "usersSuppliers", label: "Suppliers" }] },
   { key: "inventory", label: "Inventory", children: [{ key: "inventoryPackages", label: "Packages" }, { key: "inventoryDestinations", label: "Destinations" }, { key: "inventoryActivities", label: "Activities" }, { key: "inventoryHotels", label: "Hotels" }, { key: "inventoryVehicles", label: "Transportation" }] },
 ];
-const DIRECT_PAGES: Array<{ key: TenantPortalPageKey; label: string }> = [{ key: "dashboard", label: "Dashboard" }, { key: "hrm", label: "HRM" }, { key: "finance", label: "Finance" }, { key: "reputation", label: "ORM" }, { key: "reports", label: "Reports" }, { key: "campaigns", label: "Marketing campaigns" }, { key: "settings", label: "Settings" }];
+const DIRECT_PAGES: Array<{ key: TenantPortalPageKey; label: string }> = [{ key: "dashboard", label: "Dashboard" }, { key: "hrm", label: "HRM" }, { key: "finance", label: "Finance" }, { key: "reputation", label: "ORM" }, { key: "reports", label: "Reports" }, { key: "campaigns", label: "Marketing campaigns" }, { key: "site", label: "Site" }, { key: "adminReminder", label: "Admin Reminder" }, { key: "settings", label: "Settings" }];
 
 export function EmployeeForm({ employee, onSaved, onCancel }: { employee?: EmployeeDTO; onSaved?: () => void; onCancel?: () => void }) {
   const router = useRouter();

@@ -10,8 +10,9 @@ export interface BusinessRecord {
   name: string; slug: string; 
   hosts: string[];
   siteUrl: string; address?: string; businessEmail?: string; businessPhoneCountryCode?: string; businessPhone?: string; BusinessWhatsappCountryCode?: string; businessWhatsapp?: string; currency?: string; logoUrl: string; primaryColor: string; status: string;
+  domainConfig?: { domain?: string; cnameName?: string; cnameValue?: string; configuredAt?: Date | null };
   subscription?: { plan: string; status: "trial" | "active" | "past_due" | "cancelled"; amount: number; setupFee?: number; setupPaidAmount?: number; setupPaidAt?: Date | null; startedAt?: Date | null; currency: string; renewsAt?: Date | null };
-  featureAccess?: { dashboard?: boolean; AiAssistant?: boolean; bookingsLms?: boolean; Inventory?: boolean; hrm?: boolean; finance?: boolean; orm?: boolean; reports?: boolean; marketingCampaigns?: boolean; settings?: boolean };
+  featureAccess?: { dashboard?: boolean; AiAssistant?: boolean; bookingsLms?: boolean; Inventory?: boolean; hrm?: boolean; finance?: boolean; orm?: boolean; reports?: boolean; marketingCampaigns?: boolean; settings?: boolean; site?: boolean; adminReminder?: boolean };
   credentials?: Array<{ platform: "CLOUDINARY" | "WABIS_API" | "RAZORPAY_API" | "FLIGHT_API" | "GEMINI_AI" | "META_API"; name?: string; apikey?: string; secretKey?: string; url?: string; webhookSecret?: string; alertEmail?: string; merchantId?: string; browserKey?: string; signatureKey?: string; languageCode?: string; templates?: Partial<Record<"otp" | "booking" | "hotelBooking" | "reminder" | "experience", string>> }>;
 }
 
