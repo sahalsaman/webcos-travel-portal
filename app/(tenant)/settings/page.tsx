@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, PlugZap, Settings, UserRound } from "lucide-react";
+import { FileText, PlugZap, Settings, UserRound, Receipt } from "lucide-react";
 import { connectDB } from "@/lib/db";
 import { getSettings } from "@/models/Settings";
 import { serialize } from "@/lib/utils";
@@ -18,6 +18,7 @@ const SETTINGS_SECTIONS = [
   { key: "platform", label: "Platform Configuration", icon: Settings },
   { key: "templates", label: "Templates", icon: FileText },
   { key: "integrations", label: "Integrations", icon: PlugZap },
+  { key: "billings", label: "Billings", icon: Receipt },
 ] as const;
 
 type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["key"];
@@ -41,6 +42,7 @@ export default async function TenantSettingsPage({
   const params = await searchParams;
   const activeSection = sectionFromParams(params);
   const user = await getCurrentUser();
+  const isTenantOwner = user?.role === "tenant";
 
   let settings = { ...DEFAULT_SETTINGS };
   try {
@@ -51,7 +53,7 @@ export default async function TenantSettingsPage({
   }
 
   const business = activeSection === "profile" || activeSection === "integrations" ? await getBusiness() : null;
-  const integrations = activeSection === "integrations" && business ? await getBusinessCredentials(business) : [];
+  const integrations = activeSection === "integrations" && business && isTenantOwner ? await getBusinessCredentials(business) : [];
 
   return (
     <div className="space-y-6">
@@ -59,7 +61,7 @@ export default async function TenantSettingsPage({
         <h1 className="text-2xl font-bold">Settings</h1>
       </div>
 
-      <SettingsNav activeSection={activeSection} />
+      <SettingsNav activeSection={activeSection} isTenantOwner={isTenantOwner} />
 
       {activeSection === "platform" ? (
         <SettingsForm
@@ -89,18 +91,19 @@ export default async function TenantSettingsPage({
       ) : null}
 
 
-      {activeSection === "integrations" ? <IntegrationSettingsForm webhookUrl={new URL("/api/payments/razorpay/webhook", process.env.NEXT_PUBLIC_APP_URL || business?.siteUrl || "http://localhost:3001").toString()} credentials={integrations.map((credential) => ({ ...credential, name: credential.name ?? "", apikey: credential.apikey ?? "", secretKey: credential.secretKey ?? "", url: credential.url ?? "", webhookSecret: credential.webhookSecret ?? "", alertEmail: credential.alertEmail ?? "" }))} /> : null}
+      {activeSection === "integrations" && isTenantOwner ? <IntegrationSettingsForm webhookUrl={new URL("/api/payments/razorpay/webhook", process.env.NEXT_PUBLIC_APP_URL || business?.siteUrl || "http://localhost:3001").toString()} credentials={integrations.map((credential) => ({ ...credential, name: credential.name ?? "", apikey: "", secretKey: "", url: credential.url ?? "", webhookSecret: "", signatureKey: "", alertEmail: credential.alertEmail ?? "" }))} /> : null}
+      {activeSection === "integrations" && !isTenantOwner ? <Card><CardContent className="p-6 text-sm text-muted-foreground">Only the agency owner can view or change integration credentials.</CardContent></Card> : null}
 
       {activeSection === "profile" && business ? <ProfileSettings user={serialize(user ?? {})} business={serialize(business)} /> : null}
     </div>
   );
 }
 
-function SettingsNav({ activeSection }: { activeSection: SettingsSection }) {
+function SettingsNav({ activeSection, isTenantOwner }: { activeSection: SettingsSection; isTenantOwner: boolean }) {
   return (
     <Card>
       <CardContent className="flex gap-2 overflow-x-auto p-2">
-        {SETTINGS_SECTIONS.map((item) => {
+        {SETTINGS_SECTIONS.filter((item) => item.key !== "integrations" || isTenantOwner).map((item) => {
           const Icon = item.icon;
           const active = item.key === activeSection;
 

@@ -1,0 +1,42 @@
+====================================================================================================
+TEST CASE: Verify Filters in Availability are working fine
+Run at: 2026-12-08T20:05:49.292Z  →  2026-12-08T20:06:09.019Z
+Storefront: http://localhost:3000/flights   Portal API: http://127.0.0.1:3001 (business: voibee)
+Config: {"tripType":"one-way","from":"DEL","to":"BOM","date":"2027-03-26","pax":[1,0,0]}
+RESULT: PASS (12/12 checks)
+====================================================================================================
+
+STEPS
+-----
+[2026-12-08T20:05:54.548Z] Search one-way DEL-BOM 2027-03-26, 1 adult
+[2026-12-08T20:06:04.188Z] Results: 261 flights
+[2026-12-08T20:06:04.819Z] Non stop → 143
+[2026-12-08T20:06:05.702Z] Refundable → 0
+[2026-12-08T20:06:05.985Z] Airlines offered: Air India
+[2026-12-08T20:06:06.528Z] Airline Air India → 261
+[2026-12-08T20:06:07.766Z] Price ≤ ₹9000 → 111
+
+CHECKS
+------
+PASS  Result count equals supplier GetExpSearch journeys  —  UI 261, supplier 261
+PASS  Non stop filter shows only non-stop flights  —  143 shown
+PASS  Non stop count equals supplier Stops = 0  —  UI 143, supplier 143
+PASS  Refundable filter shows only refundable fares  —  0 shown
+PASS  Refundable count equals supplier Refundable = Y  —  UI 0, supplier 0
+PASS  Airline filter "Air India" shows only Air India  —  261 shown
+PASS  Airline "Air India" count equals supplier  —  UI 261, supplier 261
+PASS  Airline search "Air " shows only Air India  —  261 shown
+PASS  Price filter shows only fares at or below the maximum  —  max ₹9000, 111 shown, highest shown ₹8941
+PASS  Results are sorted by price, lowest first  —  ascending order
+PASS  Combined filters (price + non stop) apply together  —  111 shown
+PASS  Clear filters restores every result  —  261 of 261
+
+SCREENS (text captured from the storefront)
+-------------------------------------------
+
+API CALLS (browser → Travels Portal → Benzy), in order
+-----------------------------------------------------
+
+#1 2026-12-08T20:06:04.046Z  POST /api/storefront/flights/search  → HTTP 200
+REQUEST:  {"FareType":"ON","ADT":1,"CHD":0,"INF":0,"Cabin":"E","Source":"CF","Mode":"AS","Trips":[{"From":"DEL","To":"BOM","ReturnDate":"","OnwardDate":"2027-03-26","TUI":""}],"Parameters":{"Airlines":"","GroupType":"","Refundable":"","IsDirect":false,"IsStudentFare":false,"IsNearbyAirport":true,"IsExtendedSearch":"false"}}
+RESPONSE: {"success":true,"data":{"TUI":"ea4e865e-44b2-49b6-b55f-d1a313a12bda|f3b7d435-b884-4727-83a8-362fc9826141|20261209013857","Code":"200","Msg":["Success"],"Completed":"True","CurrencyCode":"INR","journeysPerTrip":[261],"firstJourneys":[[{"Stops":1,"Seats":9,"FuelInfo":null,"ReturnIdentifier":0,"Index":"AM|30","ActualTripType":null,"Provider":"AM","FlightNo":"2761","VAC":"AI","MAC":"AI","OAC":"AI","IsSeniorCitizen":false,"IsATFare":false,"ArrivalTime":"2027-03-26T19:30:00","DepartureTime":"2027-03-26T15:25:00","ArrivalTerminal":"2","DepartureTerminal":"3","FareClass":"","Duration":"04h 05m ","GroupCount":0,"TotalFare":null,"GrossFare":9613,"ATfare":0,"TotalCommission":0,"TotalTransactionFee":0,"TotalVatOnTFee":0,"AtoCharge":0,"VATonServiceCharge":0,"NetFare":9583,"ActualFare":0,"WPNetFare":0,"Hops":0,"Notice":"","NoticeLink":"","NoticeType":null,"Refundable":"N","Alliances":"","Amenities":"","Inclusions":{"Baggage":"15 Kg","Meals":null,"PieceDescription":null,"Seat":null},"Rules":null,"Hold":true,"HoldInfo":"","Connections":[{"Airport":"JAI","ArrAirportName":"Sanganeer |Jaipur","Duration":"01h 05m ","Type":"C","MAC":"AI|Air India","VAC":"AI","OAC":"IX","FlightNo":"9630","From":null,"To":null}],"From":"DEL","To":"BOM","FromName":"Indira Gandhi International |New Delhi","ToName":"Chhatrapati Shivaji |Mumbai","AirlineName":"Air India|Air India|Air India","GDSPriority":0,"AirCraft":"32N","RBD":"T","Cabin":"E","FBC":"TT1YXSII","FCBegin":"","FCEnd":"","FCType":"","FCGroup":"","GFL":false,"Promo":null,"Recommended":false,"FareType":"PB-BOMAK3303","TrendFare":9583,"IsBusStation":false,"AdditionalFares":false,"ChannelCode":null,"WpIndex":null,"JourneyKey":"AI,2761,DEL,JAI,2027-03-26T15:25:00,2027-03-26T16:25:00,3,2,01h 00m ,~AI,9630,JAI,BOM,2027-03-26T17:30:00,2027-03-26T19:30:00,2,2,02h 00m ,","Farelink":null,"MisEShare":"A~7332~2281.00~9613.00~15 Kg~~~0~0","MoreFltKey":"","WPRegionCode":"","Remarks":"","ConversationID":"","SSRAmount":0},{"Stops":1,"Seats":9,"FuelInfo":null,"ReturnIdentifier":0,"Index":"AM|31","ActualTripType":null,"Provider":"AM","FlightNo":"1767","VAC":"AI","MAC":"AI","OAC":"AI","IsSeniorCitizen":false,"IsATFare":false,"ArrivalTime":"2027-03-26T12:10:00","DepartureTime":"2027-03-26T07:10:00","ArrivalTerminal":"2","DepartureTerminal":"2","FareClass":"","Duration":"05h 00m ","GroupCount":0,"TotalFare":null,"GrossFare":9613,"ATfare":0,"TotalCommission":0,"TotalTransactionFee":0,"TotalVatOnTFee":0,"AtoCharge":0,"VATonServiceCharge":0,"NetFare":9583,"ActualFare":0,"WPNetFare":0,"Hops":0,"Notice":"","NoticeLink":"","NoticeType":null,"Refundable":"N","Alliances":"","Amenities":"","Inclusions":{"Baggage":"15 Kg","Meals":null,"PieceDescription":null,"Seat":null},"Rules":null,"Hold":true,"HoldInfo":"","Connections":[{"Airport":"JAI","ArrAirportName":"Sanganeer |Jaipur","Duration":"02h 15m ","Type":"C","MAC":"AI|Air India","VAC":"AI","OAC":"IX","FlightNo":"9862","From":null,"To":null}],"From":"DEL","To":"BOM","FromName":"Indira Gandhi International |New Delhi","ToName":"Chhatrapati Shivaji |Mumbai","AirlineName":"Air India|Air India|Air India","GDSPriority":0,"AirCraft":"319","RBD":"T","Cabin":"E","FBC":"TT1YXSII","FCBegin":"","FCEnd":"","FCType":"","FCGroup":"","GFL":false,"Promo":null,"Recommended":false,"FareType":"PB-BOMAK3303","TrendFare":9583,"IsBusStation":false,"AdditionalFares":false,"ChannelCode":null,"WpIndex":null,"JourneyKey":"AI,1767,DEL,JAI,2027-03-26T07:10:00,2027-03-26T07:55:00,2,2,00h 45m ,~AI,9862,JAI,BOM,2027-03-26T10:10:00,2027-03-26T12:10:00,2,2,02h 00m ,","Farelink":null,"MisEShare":"A~7332~2281.00~9613.00~15 Kg~~~0~0","MoreFltKey":"","WPRegionCode":"","Remarks":"","ConversationID":"","SSRAmount":0}]]}}  … [full search response 422914 bytes trimmed]

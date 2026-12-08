@@ -4,6 +4,9 @@ const FlightBookingSchema = new Schema({
   businessId: { type: Schema.Types.ObjectId, ref: "Business", required: true, index: true },
   supplierTui: { type: String, required: true, index: true },
   transactionId: { type: Number, required: true, index: true },
+  // Domestic multi-city is booked as several one-way itineraries paid together.
+  groupId: { type: String, default: null, index: true },
+  groupOrder: { type: Number, default: 0 },
   status: { type: String, default: "itinerary_created", index: true },
   paymentStatus: { type: String, default: "pending", index: true },
   razorpayOrderId: { type: String, index: true },
@@ -12,6 +15,7 @@ const FlightBookingSchema = new Schema({
   supplierPaymentResponse: { type: Schema.Types.Mixed },
   supplierStatusResponse: { type: Schema.Types.Mixed },
   supplierBookingResponse: { type: Schema.Types.Mixed },
+  supplierPaymentError: String,
   contactInfo: { type: Schema.Types.Mixed, required: true },
   travellers: { type: [Schema.Types.Mixed], default: [] },
   itinerary: { type: Schema.Types.Mixed, required: true },

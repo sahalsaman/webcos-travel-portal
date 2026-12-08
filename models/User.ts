@@ -21,6 +21,7 @@ const UserSchema = new Schema(
     otp: {
       codeHash: { type: String, default: "" },
       attempts: { type: Number, default: 0 },
+      requestedAt: { type: Date, default: null },
       consumedAt: { type: Date, default: null },
       expiresAt: { type: Date, default: null },
     },

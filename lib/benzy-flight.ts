@@ -27,8 +27,12 @@ function safeHeaders(headers: Record<string, string>) {
   ]));
 }
 
+// Seat maps and search results are hundreds of KB; logging them whole filled
+// the dev log and the disk. Keep the start of each payload for diagnostics.
+const MAX_LOG_CHARS = 4_000;
 function logSupplierCall(stage: "request" | "response" | "error", label: string, details: Record<string, unknown>) {
-  console.info(`[benzy:${label}] ${stage}`, JSON.stringify(safeSupplierLog(details)));
+  const text = JSON.stringify(safeSupplierLog(details));
+  console.info(`[benzy:${label}] ${stage}`, text.length > MAX_LOG_CHARS ? `${text.slice(0, MAX_LOG_CHARS)}… [${text.length - MAX_LOG_CHARS} more chars]` : text);
 }
 
 async function config() {
@@ -61,15 +65,27 @@ async function getToken(): Promise<Signature> {
   return value;
 }
 
-async function benzyJson(url: string, token: string, payload: Json, label: string) {
+/** A supplier rejection that keeps Benzy's Code (e.g. 1500 fare change, 6688 duplicate) for the caller. */
+export class BenzyError extends Error {
+  constructor(message: string, readonly code: string, readonly body: Json | null) { super(message); this.name = "BenzyError"; }
+}
+
+const supplierMessage = (body: Json, fallback: string) => {
+  const msg = Array.isArray(body.Msg) ? body.Msg.filter((item) => typeof item === "string").join(" ") : body.Msg;
+  return String(body.message || msg || fallback);
+};
+
+async function benzyJson(url: string, token: string, payload: Json, label: string, acceptedCodes: string[] = []) {
   const requestHeaders = { "Content-Type": "application/json", Authorization: token };
   logSupplierCall("request", label, { url, headers: safeHeaders(requestHeaders), payload });
   const response = await fetch(url, { method: "POST", headers: requestHeaders, body: JSON.stringify(payload), cache: "no-store" });
   const raw = await response.text();
   let body: Json;
   try { body = JSON.parse(raw) as Json; } catch { logSupplierCall("error", label, { url, status: response.status, response: raw.slice(0, 2_000) }); throw new Error(`${label} returned a non-JSON response (${response.status})`); }
-  logSupplierCall(response.ok && (!body.Code || String(body.Code) === "200") ? "response" : "error", label, { url, status: response.status, response: body });
-  if (!response.ok || (body.Code && String(body.Code) !== "200")) throw new Error(String(body.message || body.Msg || `${label} failed`));
+  const code = body.Code === undefined || body.Code === null ? "" : String(body.Code);
+  const accepted = !code || code === "200" || acceptedCodes.includes(code);
+  logSupplierCall(response.ok && accepted ? "response" : "error", label, { url, status: response.status, response: body });
+  if (!response.ok || !accepted) throw new BenzyError(supplierMessage(body, `${label} failed`), code || String(response.status), body);
   return body;
 }
 
@@ -139,7 +155,11 @@ export async function callBenzyFlight(action: BenzyFlightAction, payload: Json) 
     } : {}),
   };
   try {
-    const result = await benzyJson(`${baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`);
+    // StartPay answers 6033 (Booking in Progress) for asynchronous bookings;
+    // GetItineraryStatus then decides the outcome. GetSPricer answers 1500
+    // with the new live fare, which the storefront must show for approval.
+    const acceptedCodes = action === "start-pay" ? ["6033"] : action === "get-s-pricer" || action === "smart-pricer" ? ["1500"] : [];
+    const result = await benzyJson(`${baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`, acceptedCodes);
     if (action === "start-pay") console.info("[benzy:start-pay] supplier response", JSON.stringify(safeSupplierLog(result)));
     return result;
   } catch (error) {

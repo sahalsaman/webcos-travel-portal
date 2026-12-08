@@ -7,8 +7,7 @@ import Booking from "@/models/Booking";
 import Payment from "@/models/Payment";
 import FlightBooking from "@/models/FlightBooking";
 import Trip from "@/models/Trip";
-import { callBenzyFlight } from "@/lib/benzy-flight";
-import { refreshFlightBookingStatus } from "@/lib/flight-booking-lifecycle";
+import { flightBookingGroup, submitFlightGroupPayment } from "@/lib/flight-booking-lifecycle";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { sendBookingWhatsApp } from "@/lib/wabis";
 
@@ -37,20 +36,11 @@ export async function POST(request: Request) {
       const FlightBookings = await tenantModel(FlightBooking);
       const flight = await FlightBookings.findOne({ razorpayOrderId: paymentEntity.order_id });
       if (!flight) return NextResponse.json({ success: true, ignored: true });
-      if (event.event === "payment.failed") { flight.paymentStatus = "failed"; flight.razorpayPaymentId = paymentEntity.id; await flight.save(); return NextResponse.json({ success: true }); }
+      if (event.event === "payment.failed") { await FlightBookings.collection.updateMany({ businessId: business._id, razorpayOrderId: paymentEntity.order_id, paymentStatus: { $in: ["razorpay_created", "pending"] } }, { $set: { paymentStatus: "failed", razorpayPaymentId: paymentEntity.id, updatedAt: new Date() } }); return NextResponse.json({ success: true }); }
       if (event.event !== "payment.captured" || !paymentEntity.id) return NextResponse.json({ success: true, ignored: true });
-      const claimed = await FlightBookings.findOneAndUpdate({ _id: flight._id, paymentStatus: { $in: ["razorpay_created", "razorpay_paid", "pending"] } }, { $set: { razorpayPaymentId: paymentEntity.id, paymentStatus: "supplier_payment_processing" } }, { new: true });
-      if (!claimed) return NextResponse.json({ success: true, processing: true });
-      try {
-        const supplierPayment = await callBenzyFlight("start-pay", { TransactionID: claimed.transactionId, PaymentAmount: 0, NetAmount: Number(claimed.amount), TUI: claimed.supplierTui, Hold: false, Promo: null, PaymentType: "", BankCode: "", GateWayCode: "", MerchantID: "", PaymentCharge: 0, ReleaseDate: "", OnlinePayment: false, DepositPayment: true, Card: { Number: "", Expiry: "", CVV: "", CHName: "", Address: "", City: "", State: "", Country: "", PIN: "", International: false, SaveCard: false, FName: "", LName: "", EMIMonths: "0" }, VPA: "", CardAlias: "", QuickPay: null, RMSSignature: "", TargetCurrency: "", TargetAmount: 0, ServiceType: "ITI" });
-        await FlightBookings.collection.updateOne({ _id: claimed._id }, { $set: { supplierPaymentResponse: supplierPayment, paymentStatus: "supplier_payment_submitted", updatedAt: new Date() } });
-        await refreshFlightBookingStatus(FlightBookings.collection, {
-          _id: claimed._id,
-          businessId: business._id,
-          transactionId: claimed.transactionId,
-          supplierTui: String(supplierPayment.TUI || claimed.supplierTui),
-        });
-      } catch (flightError) { await FlightBookings.collection.updateOne({ _id: claimed._id }, { $set: { status: "supplier_booking_in_progress", paymentStatus: "supplier_payment_submitted", updatedAt: new Date() } }); console.error("[razorpay-webhook] flight supplier payment failed", flightError instanceof Error ? flightError.message : flightError); }
+      const members = (await flightBookingGroup(FlightBookings.collection as never, business._id, flight.toObject() as never))
+        .filter((member) => (member as { razorpayOrderId?: string }).razorpayOrderId === paymentEntity.order_id);
+      await submitFlightGroupPayment(FlightBookings.collection as never, business._id, members, { paymentId: paymentEntity.id });
       return NextResponse.json({ success: true });
     }
     if (event.event === "payment.captured") {

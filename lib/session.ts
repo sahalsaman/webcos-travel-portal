@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { tenantModel } from "@/lib/tenant-db";
+import { getBusiness } from "@/lib/business";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -32,16 +34,29 @@ export async function requireUser(callbackUrl?: string): Promise<SessionUser> {
   return user;
 }
 
-/** Redirect home if the signed-in user lacks one of the allowed roles. */
+/** Where a signed-in user belongs on this portal. Never "/" for non-tenant roles,
+ * otherwise the tenant layout would redirect to itself in a loop. */
+export function portalHomeFor(role?: string) {
+  if (role === "admin") return "/admin";
+  if (role === "tenant" || role === "tenant_employee") return "/";
+  return "/login";
+}
+
+/** Redirect to the user's own home if they lack one of the allowed roles. */
 export async function requireRole(roles: readonly string[]): Promise<SessionUser> {
   const user = await requireUser();
-  if (!roles.includes(user.role)) redirect("/");
+  if (!roles.includes(user.role)) redirect(portalHomeFor(user.role));
   return user;
 }
 
 
-export async function requireTenantPortalAccess() {
+/** Cached per request so the tenant layout and its pages share one check. */
+export const requireTenantPortalAccess = cache(async () => {
   const user = await requireRole(["tenant", "tenant_employee"]);
+  // The host (e.g. bare localhost:3001, the platform host) may not belong to
+  // any agency. Fail to the login page instead of rendering a broken dashboard.
+  const business = await getBusiness().catch(() => null);
+  if (!business) redirect("/login");
   if (user.role === "tenant") {
     return {
       user,
@@ -69,4 +84,4 @@ export async function requireTenantPortalAccess() {
   }
 
   return { user, accessPages, designation: employee.designation };
-}
+});

@@ -1,4 +1,4 @@
-import { callBenzyFlight, type BenzyFlightAction } from "@/lib/benzy-flight";
+import { BenzyError, callBenzyFlight, type BenzyFlightAction } from "@/lib/benzy-flight";
 import { fail, ok } from "@/lib/api";
 import { getBusiness } from "@/lib/business";
 
@@ -16,6 +16,7 @@ export async function POST(request: Request, context: RouteContext<"/api/storefr
     // Supplier errors are actionable on the storefront (expired/incorrect TUI,
     // unavailable live fare, or tenant configuration). Do not collapse them
     // into a generic 500 response that makes flight support impossible.
+    if (error instanceof BenzyError) return fail(error.message, 502, { code: error.code });
     return fail(error instanceof Error ? error.message : "Unable to complete the flight request", 502);
   }
 }

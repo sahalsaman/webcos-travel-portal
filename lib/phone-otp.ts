@@ -32,9 +32,17 @@ export async function requestPhoneOtp(input: string, purpose: "login" | "registe
   if (!user && purpose === "login") throw new Error("No account exists with this phone number. Please create an account first.");
   if (!user) user = await Users.create({ name: "Pending traveler", email: `${phone.slice(1)}@phone.voibee.local`, phone, role: "tenant_traveler", businessId: business._id });
   const configured = await isWabisOtpConfigured();
+  if (!configured && process.env.NODE_ENV !== "development") {
+    throw new Error("Phone sign-in is temporarily unavailable");
+  }
+  const now = new Date();
+  const previousRequest = user.otp?.requestedAt;
+  if (previousRequest && now.getTime() - previousRequest.getTime() < 60_000) {
+    throw new Error("Too many requests. Please wait a minute before requesting another code.");
+  }
   const deliveredCode = configured ? crypto.randomInt(100000, 1_000_000).toString() : "654321";
   const delivery = await sendWhatsAppOtp(phone, deliveredCode);
-  user.otp = { codeHash: hashCode(phone, deliveredCode), attempts: 0, consumedAt: null, expiresAt: new Date(Date.now() + OTP_TTL_MS) };
+  user.otp = { ...user.otp, codeHash: hashCode(phone, deliveredCode), attempts: 0, consumedAt: null, requestedAt: now, expiresAt: new Date(Date.now() + OTP_TTL_MS) };
   await user.save();
   return { phone, testMode: delivery.testMode };
 }

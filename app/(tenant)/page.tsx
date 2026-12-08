@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/button";
 import { getTenantStats, getTenantCharts, getRecentBookings, getTenantReputationSummary } from "@/lib/dashboard";
 import { formatINR, formatDate } from "@/lib/utils";
+import { requireTenantPortalAccess } from "@/lib/session";
 
 interface RecentBooking {
   _id: string;
@@ -31,6 +32,9 @@ interface RecentBooking {
 }
 
 export default async function TenantDashboard() {
+  // Pages render in parallel with layouts; guard here too so no tenant
+  // queries run when the host has no agency (shared, cached check).
+  await requireTenantPortalAccess();
   const [stats, charts, recent, reputation] = await Promise.all([
     getTenantStats(),
     getTenantCharts(),
