@@ -1,7 +1,7 @@
 import { z } from "zod";
 import * as data from "@/lib/data";
 import * as dashboard from "@/lib/dashboard";
-import { getTravelerAllBookings } from "@/lib/traveler-bookings";
+import { getTravelerAllBookings, getTravelerBookingDetail } from "@/lib/traveler-bookings";
 import { getAuthorizedBookingConfirmation } from "@/lib/booking-confirmation";
 import { requireApiRole, handleError, ok, fail } from "@/lib/api";
 import { tenantModel } from "@/lib/tenant-db";
@@ -91,6 +91,13 @@ export async function POST(request: Request) {
     if (operation === "getTravelerAllBookings") {
       const user = await requireApiRole(["tenant_traveler"]);
       return ok(await getTravelerAllBookings(user.id));
+    }
+    if (operation === "getTravelerBookingDetail") {
+      const user = await requireApiRole(["tenant_traveler"]);
+      const kind = z.enum(["package", "flight", "hotel", "activity"]).parse(args[0]);
+      const reference = z.string().trim().min(1).max(80).parse(String(args[1] ?? ""));
+      const detail = await getTravelerBookingDetail(user.id, kind, reference);
+      return detail ? ok(detail) : fail("Booking not found", 404);
     }
     if (operation === "getTravelerBookings" || operation === "getTravelerWishlist") {
       const user = await requireApiRole(["tenant_traveler"]);
