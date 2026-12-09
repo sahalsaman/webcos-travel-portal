@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 
@@ -16,4 +16,14 @@ export async function POST(request: Request) {
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, safeName), content, "utf8");
   return NextResponse.json({ success: true, file: `.flight-testcase-log/${safeName}`, bytes: Buffer.byteLength(content) });
+}
+
+/** Development-only: serves the certification runner script from `.flight-testcase-log/.runner/`. */
+export async function GET(request: Request) {
+  if (process.env.NODE_ENV === "production") return NextResponse.json({ success: false, message: "Not available" }, { status: 404 });
+  const name = String(new URL(request.url).searchParams.get("runner") || "").replace(/[^A-Za-z0-9_.-]/g, "");
+  if (!name) return NextResponse.json({ success: false, message: "runner is required" }, { status: 422 });
+  try {
+    return new NextResponse(await readFile(path.join(process.cwd(), ".flight-testcase-log", ".runner", name), "utf8"), { headers: { "content-type": "text/plain; charset=utf-8" } });
+  } catch { return NextResponse.json({ success: false, message: "Not found" }, { status: 404 }); }
 }

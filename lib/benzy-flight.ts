@@ -1,10 +1,11 @@
-import { getBusinessCredentials } from "@/lib/business";
+import { getBusiness, getBusinessCredentials } from "@/lib/business";
+import { benzyRecorderEnabled, recordBenzyCall } from "@/lib/benzy-call-recorder";
 
 type Json = Record<string, unknown>;
-export const BENZY_FLIGHT_ACTIONS = ["get-exp-search", "smart-pricer", "get-s-pricer", "travel-checklist", "create-itinerary", "start-pay", "itinerary-status", "cancel", "retrieve-booking", "seat-layout", "flight-info", "ssr", "fare-rule", "get-bookings"] as const;
+export const BENZY_FLIGHT_ACTIONS = ["web-settings", "get-exp-search", "smart-pricer", "get-s-pricer", "travel-checklist", "create-itinerary", "start-pay", "itinerary-status", "cancel", "retrieve-booking", "seat-layout", "flight-info", "ssr", "fare-rule", "get-bookings"] as const;
 export type BenzyFlightAction = (typeof BENZY_FLIGHT_ACTIONS)[number];
 const actionPaths: Record<BenzyFlightAction, string> = {
-  "get-exp-search": "/Flights/GetExpSearch", "smart-pricer": "/Flights/SmartPricer", "get-s-pricer": "/Flights/GetSPricer", "travel-checklist": "/Utils/GetTravelCheckList", "create-itinerary": "/Flights/CreateItinerary", "start-pay": "/Payment/StartPay", "itinerary-status": "/Payment/GetItineraryStatus", cancel: "/Flights/Cancel", "retrieve-booking": "/Utils/RetrieveBooking", "seat-layout": "/Flights/SeatLayout", "flight-info": "/Flights/FlightInfo", ssr: "/Flights/SSR", "fare-rule": "/Flights/FareRule", "get-bookings": "/Utils/GetBookings",
+  "web-settings": "/Utils/WebSettings", "get-exp-search": "/Flights/GetExpSearch", "smart-pricer": "/Flights/SmartPricer", "get-s-pricer": "/Flights/GetSPricer", "travel-checklist": "/Utils/GetTravelCheckList", "create-itinerary": "/Flights/CreateItinerary", "start-pay": "/Payment/StartPay", "itinerary-status": "/Payment/GetItineraryStatus", cancel: "/Flights/Cancel", "retrieve-booking": "/Utils/RetrieveBooking", "seat-layout": "/Flights/SeatLayout", "flight-info": "/Flights/FlightInfo", ssr: "/Flights/SSR", "fare-rule": "/Flights/FareRule", "get-bookings": "/Utils/GetBookings",
 };
 type Signature = { token: string; tui: string };
 let tokenCache: { value: Signature; expiresAt: number; business: string } | null = null;
@@ -16,7 +17,7 @@ function safeSupplierLog(value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value as Json).map(([key, item]) => [
     key,
-    /token|authorization|password|apikey|secret|cvv|card.?number/i.test(key) ? "[redacted]" : safeSupplierLog(item),
+    /token|authorization|password|apikey|secret|cvv|card.?number|browserkey/i.test(key) ? "[redacted]" : safeSupplierLog(item),
   ]));
 }
 
@@ -30,6 +31,14 @@ function safeHeaders(headers: Record<string, string>) {
 // Seat maps and search results are hundreds of KB; logging them whole filled
 // the dev log and the disk. Keep the start of each payload for diagnostics.
 const MAX_LOG_CHARS = 4_000;
+async function recordCall(label: string, url: string, status: number, payload: unknown, response: unknown) {
+  if (!benzyRecorderEnabled) return;
+  try {
+    const business = await getBusiness();
+    recordBenzyCall({ at: new Date().toISOString(), business: business.slug, label, url, status, request: safeSupplierLog(payload), response: safeSupplierLog(response) });
+  } catch { /* diagnostics only */ }
+}
+
 function logSupplierCall(stage: "request" | "response" | "error", label: string, details: Record<string, unknown>) {
   const text = JSON.stringify(safeSupplierLog(details));
   console.info(`[benzy:${label}] ${stage}`, text.length > MAX_LOG_CHARS ? `${text.slice(0, MAX_LOG_CHARS)}… [${text.length - MAX_LOG_CHARS} more chars]` : text);
@@ -40,7 +49,11 @@ async function config() {
   if (!credential?.apikey || !credential.secretKey || !credential.name) throw new Error("Configure the Benzy flight API credentials first");
   const baseUrl = "https://b2bapiflights.benzyinfotech.com";
   const searchUrl = `${baseUrl}/flights/ExpressSearch`;
-  return { credential, signatureUrl: credential.url || "https://b2bapiutils.benzyinfotech.com/Utils/Signature", searchUrl, resultUrl: `${baseUrl}/flights/GetExpSearch`, baseUrl };
+  const signatureUrl = credential.url || "https://b2bapiutils.benzyinfotech.com/Utils/Signature";
+  // WebSettings lives on the Utils host ({UtilsURL}); every other operation on {FlightURL}.
+  let utilsUrl = "https://b2bapiutils.benzyinfotech.com";
+  try { utilsUrl = new URL(signatureUrl).origin; } catch { /* keep the default Utils host */ }
+  return { credential, signatureUrl, searchUrl, resultUrl: `${baseUrl}/flights/GetExpSearch`, baseUrl, utilsUrl };
 }
 
 async function getToken(): Promise<Signature> {
@@ -49,12 +62,15 @@ async function getToken(): Promise<Signature> {
   if (tokenCache?.business === cacheKey && tokenCache.expiresAt > Date.now()) return tokenCache.value;
   const payload = { MerchantID: credential.merchantId || "300", ApiKey: credential.apikey, ClientID: credential.name, Password: credential.secretKey, AgentCode: "", BrowserKey: credential.browserKey || "", Key: credential.signatureKey || "" };
   const requestHeaders = { "Content-Type": "application/json" };
-  logSupplierCall("request", "signature", { url: signatureUrl, headers: safeHeaders(requestHeaders), payload });
+  // The signature "Key" is a credential; "Key" elsewhere (WebSettings) is not.
+  const loggedPayload = { ...payload, Key: payload.Key ? "[redacted]" : "" };
+  logSupplierCall("request", "signature", { url: signatureUrl, headers: safeHeaders(requestHeaders), payload: loggedPayload });
   const response = await fetch(signatureUrl, { method: "POST", headers: requestHeaders, body: JSON.stringify(payload), cache: "no-store" });
   const raw = await response.text();
   let body: Json;
   try { body = JSON.parse(raw) as Json; } catch { throw new Error(`Benzy signature service returned a non-JSON response (${response.status})`); }
   logSupplierCall("response", "signature", { url: signatureUrl, status: response.status, response: body });
+  await recordCall("signature", signatureUrl, response.status, loggedPayload, body);
   if (!response.ok) throw new Error(String(body.message || "Unable to generate flight API token"));
   const nested = body.data as Json | undefined;
   const token = [body.token, body.Token, body.access_token, nested?.token, nested?.Token].find((item): item is string => typeof item === "string" && item.length > 0);
@@ -63,6 +79,11 @@ async function getToken(): Promise<Signature> {
   const value = { token, tui };
   tokenCache = { value, business: cacheKey, expiresAt: Date.now() + 25 * 60 * 1000 };
   return value;
+}
+
+/** Development only: forget the cached Signature so the next call starts a new supplier session (certification logs). */
+export function resetBenzyTokenForDev() {
+  if (process.env.NODE_ENV !== "production") tokenCache = null;
 }
 
 /** A supplier rejection that keeps Benzy's Code (e.g. 1500 fare change, 6688 duplicate) for the caller. */
@@ -81,10 +102,11 @@ async function benzyJson(url: string, token: string, payload: Json, label: strin
   const response = await fetch(url, { method: "POST", headers: requestHeaders, body: JSON.stringify(payload), cache: "no-store" });
   const raw = await response.text();
   let body: Json;
-  try { body = JSON.parse(raw) as Json; } catch { logSupplierCall("error", label, { url, status: response.status, response: raw.slice(0, 2_000) }); throw new Error(`${label} returned a non-JSON response (${response.status})`); }
+  try { body = JSON.parse(raw) as Json; } catch { logSupplierCall("error", label, { url, status: response.status, response: raw.slice(0, 2_000) }); await recordCall(label, url, response.status, payload, raw.slice(0, 2_000)); throw new Error(`${label} returned a non-JSON response (${response.status})`); }
   const code = body.Code === undefined || body.Code === null ? "" : String(body.Code);
   const accepted = !code || code === "200" || acceptedCodes.includes(code);
   logSupplierCall(response.ok && accepted ? "response" : "error", label, { url, status: response.status, response: body });
+  await recordCall(label, url, response.status, payload, body);
   if (!response.ok || !accepted) throw new BenzyError(supplierMessage(body, `${label} failed`), code || String(response.status), body);
   return body;
 }
@@ -141,15 +163,17 @@ export async function searchBenzyFlights(payload: Json): Promise<Json> {
 
 /** Calls a documented Benzy post-search endpoint using the current tenant's credentials. */
 export async function callBenzyFlight(action: BenzyFlightAction, payload: Json) {
-  const { credential, baseUrl } = await config();
+  const { credential, baseUrl, utilsUrl } = await config();
   const signature = await getToken();
   const trips = Array.isArray(payload.Trips) ? payload.Trips : undefined;
-  // Supplier guidance: SmartPricer requires SS mode. SSR and SeatLayout must
+  // Supplier guidance: SmartPricer requires SS mode and Source SF. SSR and SeatLayout must
   // be requested after pricing with a blank Index (the pricing TUI identifies
   // the selected itinerary).
   const normalizedPayload: Json = {
     ...payload,
-    ...(action === "smart-pricer" ? { Mode: "SS" } : {}),
+    // Benzy certification: SmartPricer runs in SS mode with Source "SF"; another
+    // source causes SSR and GetSPricer issues.
+    ...(action === "smart-pricer" ? { Mode: "SS", Source: "SF" } : {}),
     ...((action === "ssr" || action === "seat-layout") && trips ? {
       Trips: trips.map((trip) => typeof trip === "object" && trip !== null ? { ...(trip as Json), Index: "" } : trip),
     } : {}),
@@ -159,7 +183,7 @@ export async function callBenzyFlight(action: BenzyFlightAction, payload: Json) 
     // GetItineraryStatus then decides the outcome. GetSPricer answers 1500
     // with the new live fare, which the storefront must show for approval.
     const acceptedCodes = action === "start-pay" ? ["6033"] : action === "get-s-pricer" || action === "smart-pricer" ? ["1500"] : [];
-    const result = await benzyJson(`${baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`, acceptedCodes);
+    const result = await benzyJson(`${action === "web-settings" ? utilsUrl : baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`, acceptedCodes);
     if (action === "start-pay") console.info("[benzy:start-pay] supplier response", JSON.stringify(safeSupplierLog(result)));
     return result;
   } catch (error) {
