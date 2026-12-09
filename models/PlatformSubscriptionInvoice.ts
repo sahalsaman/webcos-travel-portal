@@ -11,6 +11,10 @@ const PlatformSubscriptionInvoiceSchema = new Schema({
   status: { type: String, enum: ["pending", "paid", "overdue", "cancelled"], default: "pending", index: true },
   generatedAt: { type: Date, default: Date.now },
   paidAt: { type: Date, default: null },
+  // Online payment by the agency through the platform's own Razorpay account.
+  paymentMethod: { type: String, enum: ["razorpay", "manual", null], default: null },
+  razorpayOrderId: { type: String, default: null, index: true },
+  razorpayPaymentId: { type: String, default: null },
 }, { timestamps: true });
 PlatformSubscriptionInvoiceSchema.index({ business: 1, month: 1 }, { unique: true });
 

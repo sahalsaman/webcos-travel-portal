@@ -21,6 +21,8 @@ const FlightBookingSchema = new Schema({
   itinerary: { type: Schema.Types.Mixed, required: true },
   supplierResponse: { type: Schema.Types.Mixed, required: true },
   amount: { type: Number, default: 0 },
+  // Manual status corrections made by agency staff in LMS → Flight bookings.
+  statusLog: { type: [{ at: Date, by: String, userId: String, field: String, from: String, to: String, _id: false }], default: [] },
   currency: { type: String, default: "INR" },
 }, { timestamps: true });
 FlightBookingSchema.index({ businessId: 1, transactionId: 1 }, { unique: true });

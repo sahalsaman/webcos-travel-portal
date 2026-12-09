@@ -31,7 +31,7 @@ const NAVS: Record<string, { label: string; items: NavItem[] }> = {
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard, accessKey: "dashboard" },
       { href: "/lms", label: "Bookings & LMS", icon: ContactRound, accessKey: "lms", children: [
-        { href: "/lms/bookings", label: "Bookings", icon: CalendarCheck, accessKey: "lmsBookings" },
+        { href: "/lms/bookings", label: "Package Bookings", icon: CalendarCheck, accessKey: "lmsBookings" },
         { href: "/lms/activity-bookings", label: "Activity Bookings", icon: CalendarCheck, accessKey: "lmsActivityBookings" },
         { href: "/lms/leads", label: "Leads", icon: ContactRound, accessKey: "lmsLeads" },
         { href: "/lms/quotations", label: "Quotations", icon: FileBarChart, accessKey: "lmsQuotations" },

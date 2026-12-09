@@ -12,6 +12,7 @@ import { QuotationSettingsForm } from "@/components/tenant/quotation-settings-fo
 import { IntegrationSettingsForm } from "@/components/tenant/integration-settings-form";
 import { BookingPdfSettingsForm } from "@/components/tenant/booking-pdf-settings-form";
 import { getBusiness, getBusinessCredentials } from "@/lib/business";
+import { BillingSettings } from "@/components/tenant/billing-settings";
 
 const SETTINGS_SECTIONS = [
   { key: "profile", label: "Profile", icon: UserRound },
@@ -93,6 +94,9 @@ export default async function TenantSettingsPage({
 
       {activeSection === "integrations" && isTenantOwner ? <IntegrationSettingsForm webhookUrl={new URL("/api/payments/razorpay/webhook", process.env.NEXT_PUBLIC_APP_URL || business?.siteUrl || "http://localhost:3001").toString()} credentials={integrations.map((credential) => ({ ...credential, name: credential.name ?? "", apikey: "", secretKey: "", url: credential.url ?? "", webhookSecret: "", signatureKey: "", alertEmail: credential.alertEmail ?? "" }))} /> : null}
       {activeSection === "integrations" && !isTenantOwner ? <Card><CardContent className="p-6 text-sm text-muted-foreground">Only the agency owner can view or change integration credentials.</CardContent></Card> : null}
+
+      {activeSection === "billings" && isTenantOwner ? <BillingSettings /> : null}
+      {activeSection === "billings" && !isTenantOwner ? <Card><CardContent className="p-6 text-sm text-muted-foreground">Only the agency owner can view subscription billing.</CardContent></Card> : null}
 
       {activeSection === "profile" && business ? <ProfileSettings user={serialize(user ?? {})} business={serialize(business)} /> : null}
     </div>

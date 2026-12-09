@@ -17,10 +17,12 @@ export async function POST(request: Request) {
       return fail("Partner accounts are invite-only. Please contact admin.", 403);
     }
 
-    const data = travelerRegisterSchema.parse(body);
+    const data = travelerRegisterSchema.parse({ ...body, phone: body?.phone ?? body?.mobile });
     const otp = z.string().regex(/^\d{6}$/, "Enter the 6-digit WhatsApp code").parse(body.otp);
     const phone = normalisePhone(data.phone);
-    if (!await verifyPhoneOtp(phone, otp)) return fail("The WhatsApp code is invalid or has expired. Request a new code and try again.", 400);
+    // Do not consume the code here: the storefront signs the new traveller in
+    // with the same code right after registration (sign-in consumes it).
+    if (!await verifyPhoneOtp(phone, otp, false)) return fail("The WhatsApp code is invalid or has expired. Request a new code and try again.", 400);
     const business = await getBusiness();
     await connectDB();
     const email = data.email?.toLowerCase() || `${phone.slice(1)}@phone.voibee.local`;

@@ -108,6 +108,7 @@ export function QuotationForm({ quotation, leads = [], customers = [], itinerari
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to save quotation");
       toast.success(editing ? "Quotation updated" : "Quotation created");
       router.refresh();
+      window.dispatchEvent(new Event("tenant:data-changed"));
       onSaved();
     } catch (error) {
       toast.error((error as Error).message);

@@ -24,6 +24,7 @@ import { DataTable } from "@/components/data-table";
 
 import { cn, formatDate, formatINR } from "@/lib/utils";
 import type { CampaignDTO, LeadDTO } from "@/types";
+import { LeadRowActions } from "@/components/record-row-actions";
 
 const sourceOptions = [
   "Website",
@@ -63,6 +64,13 @@ export default function LeadsPage() {
   const [leads, setLeads] = useState<LeadDTO[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  // Bumped when a lead/quotation drawer saves, so the client-loaded list refetches.
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setVersion((value) => value + 1);
+    window.addEventListener("tenant:data-changed", bump);
+    return () => window.removeEventListener("tenant:data-changed", bump);
+  }, []);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -136,7 +144,7 @@ export default function LeadsPage() {
     fetchData();
 
     return () => controller.abort();
-  }, [campaignId, retry]);
+  }, [campaignId, retry, version]);
 
   const campaign = campaigns.find(
     (item) => item._id === campaignId
@@ -297,11 +305,8 @@ export default function LeadsPage() {
           )}
         </div>,
 
-        <div key="action" className="p-4 text-right">
-          <LeadDrawer
-            lead={lead}
-            campaigns={campaigns}
-          />
+        <div key="action" data-row-actions="" className="p-4 text-right">
+          <LeadRowActions lead={lead} campaigns={campaigns} />
         </div>,
       ],
     };

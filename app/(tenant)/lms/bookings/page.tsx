@@ -65,7 +65,7 @@ export default async function TenantBookingsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Bookings</h1>
+          <h1 className="text-2xl font-bold">Package Bookings</h1>
           <p className="text-muted-foreground">{bookings.length} total</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

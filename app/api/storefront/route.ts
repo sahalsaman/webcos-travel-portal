@@ -1,6 +1,7 @@
 import { z } from "zod";
 import * as data from "@/lib/data";
 import * as dashboard from "@/lib/dashboard";
+import { getTravelerAllBookings } from "@/lib/traveler-bookings";
 import { getAuthorizedBookingConfirmation } from "@/lib/booking-confirmation";
 import { requireApiRole, handleError, ok, fail } from "@/lib/api";
 import { tenantModel } from "@/lib/tenant-db";
@@ -86,6 +87,10 @@ export async function POST(request: Request) {
       const response = await operations[operation as keyof typeof operations](args);
       await writePublicCache(cacheKey, response);
       return ok(response);
+    }
+    if (operation === "getTravelerAllBookings") {
+      const user = await requireApiRole(["tenant_traveler"]);
+      return ok(await getTravelerAllBookings(user.id));
     }
     if (operation === "getTravelerBookings" || operation === "getTravelerWishlist") {
       const user = await requireApiRole(["tenant_traveler"]);

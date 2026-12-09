@@ -6,7 +6,9 @@ const bodySchema = z.object({ phone: z.string().trim().min(1), purpose: z.enum([
 
 export async function POST(request: Request) {
   try {
-    const body = bodySchema.parse(await request.json());
+    const raw = await request.json() as Record<string, unknown>;
+    // `mobile` is the older field name still sent by deployed storefronts.
+    const body = bodySchema.parse({ ...raw, phone: raw?.phone ?? raw?.mobile });
     const delivery = await requestPhoneOtp(body.phone, body.purpose);
     return ok({ expiresIn: 300, testMode: delivery.testMode });
   } catch (error) {

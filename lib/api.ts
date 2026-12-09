@@ -83,6 +83,7 @@ function tenantApiPage(pathname: string): TenantPortalPageKey | null {
   if (/^leads/.test(path)) return "lmsLeads";
   if (/^quotations/.test(path)) return "lmsQuotations";
   if (/^flights/.test(path)) return "lmsFlightBookings";
+  if (/^flight-bookings/.test(path)) return "lmsFlightBookings";
   if (/^tickets/.test(path)) return "lmsTickets";
   if (/^visas/.test(path)) return "lmsVisas";
   if (/^hotel-reservations/.test(path)) return "lmsHotels";

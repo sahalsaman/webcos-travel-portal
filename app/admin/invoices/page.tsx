@@ -17,6 +17,8 @@ type Invoice = {
   status: string;
   generatedAt: string;
   paidAt?: string | null;
+  paymentMethod?: string | null;
+  razorpayPaymentId?: string | null;
   business?: { name: string };
 };
 
@@ -157,7 +159,7 @@ export default function SubscriptionInvoicesPage() {
                   <td className="p-4"><p className="font-medium capitalize">{invoice.plan}</p><p className="text-xs text-muted-foreground">{invoice.month}</p></td>
                   <td className="p-4"><p>{money(invoice.totalAmount)}</p><p className="text-xs text-muted-foreground">Monthly {money(invoice.monthlyAmount)} · Setup {money(invoice.setupFee)} · Carry {money(invoice.carryForward)}</p></td>
                   <td className="p-4 text-muted-foreground">{date(invoice.generatedAt)}</td>
-                  <td className="p-4 text-muted-foreground">{date(invoice.paidAt)}</td>
+                  <td className="p-4 text-muted-foreground">{date(invoice.paidAt)}{invoice.paymentMethod === "razorpay" ? <span className="block text-xs">Paid online · {invoice.razorpayPaymentId}</span> : null}</td>
                   <td className="p-4"><Status value={invoice.status} /></td>
                   <td className="p-4 text-right">
                     {invoice.status !== "paid" && <Button size="sm" disabled={busy} onClick={() => void update(invoice._id, "paid")}>Mark paid</Button>}

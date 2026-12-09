@@ -22,9 +22,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
-      credentials: { email: {}, password: {}, phone: {}, otp: {} },
+      credentials: { email: {}, password: {}, phone: {}, mobile: {}, otp: {} },
       async authorize(credentials) {
-        const requestedPhone = typeof credentials?.phone === "string" ? credentials.phone : "";
+        // `mobile` is the older field name still sent by deployed storefronts.
+        const phoneInput = credentials?.phone || credentials?.mobile;
+        const requestedPhone = typeof phoneInput === "string" ? phoneInput : "";
         const requestedOtp = typeof credentials?.otp === "string" ? credentials.otp : "";
         if (requestedPhone && requestedOtp) {
           try {
@@ -33,7 +35,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             const business = await getBusiness();
             await connectDB();
             const legacyIndianPhone = phone.startsWith("+91") ? phone.slice(3) : "";
-            const user = await (await tenantModel(User)).findOne({ phone: { $in: [phone, legacyIndianPhone].filter(Boolean) } }).lean<{ _id: unknown; name: string; email: string; role: string; image?: string }>();
+            // The same number can also belong to agency staff; phone OTP sign-in is for travellers only.
+            const user = await (await tenantModel(User)).findOne({ phone: { $in: [phone, legacyIndianPhone].filter(Boolean) }, role: "tenant_traveler" }).lean<{ _id: unknown; name: string; email: string; role: string; image?: string }>();
             if (!user || user.role !== "tenant_traveler") return null;
             return { id: String(user._id), businessId: String(business._id), name: user.name, email: user.email, image: user.image, role: user.role };
           } catch {
