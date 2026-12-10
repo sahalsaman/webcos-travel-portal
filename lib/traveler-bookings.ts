@@ -1,6 +1,7 @@
 import { tenantModel } from "@/lib/tenant-db";
 import { serialize } from "@/lib/utils";
 import { buildFlightTicket } from "@/lib/flight-ticket";
+import { airlineLogoUrl } from "@/lib/airline-logos";
 import "@/models";
 import ActivityBooking from "@/models/ActivityBooking";
 import Booking from "@/models/Booking";
@@ -50,7 +51,7 @@ export async function getTravelerAllBookings(userId: string) {
       transactionId: first.transactionId, tui: first.supplierTui, status: ticket.status, paymentStatus: first.paymentStatus,
       amount: ordered.reduce((sum, leg) => sum + Number(leg.amount || 0), 0), currency: first.currency || "INR", bookedOn: first.createdAt,
       travellers: ticket.passengers.length,
-      journeys: ticket.journeys.map((journey) => ({ label: journey.label, from: journey.from, to: journey.to, fromCity: journey.fromCity, toCity: journey.toCity, departure: journey.departure, arrival: journey.arrival, stops: journey.stops, airline: journey.segments[0]?.airline || "", flightNo: journey.segments.map((segment) => segment.flightNo).join(" + "), pnr: [...new Set(journey.segments.map((segment) => segment.pnr).filter(Boolean))].join(", ") })),
+      journeys: ticket.journeys.map((journey) => ({ label: journey.label, from: journey.from, to: journey.to, fromCity: journey.fromCity, toCity: journey.toCity, departure: journey.departure, arrival: journey.arrival, stops: journey.stops, airline: journey.segments[0]?.airline || "", airlineCode: journey.segments[0]?.airlineCode || "", flightNo: journey.segments.map((segment) => segment.flightNo).join(" + "), pnr: [...new Set(journey.segments.map((segment) => segment.pnr).filter(Boolean))].join(", ") })),
     };
   });
 
@@ -189,7 +190,7 @@ export async function getTravelerBookingDetail(userId: string, kind: TravelerBoo
   const route = ticket.journeys.map((journey) => `${journey.fromCity || journey.from} → ${journey.toCity || journey.to}`).join(" · ");
   return serialize({
     kind, reference: str(first.transactionId), title: route || "Flight booking", subtitle: [...new Set(ticket.journeys.map((journey) => journey.segments[0]?.airline).filter(Boolean))].join(", "),
-    image: "", link: first.supplierTui ? `/flights/booking-status?transactionId=${first.transactionId}&tui=${encodeURIComponent(str(first.supplierTui))}` : "",
+    image: ticket.journeys[0]?.segments[0]?.airlineCode ? airlineLogoUrl(ticket.journeys[0].segments[0].airlineCode) : "", link: first.supplierTui ? `/flights/booking-status?transactionId=${first.transactionId}&tui=${encodeURIComponent(str(first.supplierTui))}` : "",
     status: ticket.status, paymentStatus: str(first.paymentStatus), bookedOn: first.createdAt,
     startDate: ticket.journeys[0]?.departure || null, endDate: ticket.journeys.length > 1 ? ticket.journeys[ticket.journeys.length - 1].arrival : null,
     amount: legs.reduce((sum, leg) => sum + Number(leg.amount || 0), 0), currency: str(first.currency) || "INR",
@@ -206,6 +207,6 @@ export async function getTravelerBookingDetail(userId: string, kind: TravelerBoo
       ...ticket.fare.addonLines.map((line) => ({ label: line.label, value: `₹${line.amount.toLocaleString("en-IN")}` })),
     ] }],
     journeys: ticket.journeys.map((journey) => ({ label: journey.label, from: journey.from, to: journey.to, fromCity: journey.fromCity, toCity: journey.toCity, departure: journey.departure, arrival: journey.arrival, stops: journey.stops,
-      segments: journey.segments.map((segment) => ({ airline: segment.airline, flightNo: segment.flightNo, from: segment.from, to: segment.to, departure: segment.departure, arrival: segment.arrival, duration: segment.duration, cabin: segment.cabin, pnr: segment.pnr, departureTerminal: segment.departureTerminal, arrivalTerminal: segment.arrivalTerminal })) })),
+      segments: journey.segments.map((segment) => ({ airline: segment.airline, airlineCode: segment.airlineCode, flightNo: segment.flightNo, from: segment.from, to: segment.to, departure: segment.departure, arrival: segment.arrival, duration: segment.duration, cabin: segment.cabin, pnr: segment.pnr, departureTerminal: segment.departureTerminal, arrivalTerminal: segment.arrivalTerminal })) })),
   });
 }

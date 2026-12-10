@@ -8,6 +8,7 @@ import { tenantModel } from "@/lib/tenant-db";
 import { getSettings } from "@/models/Settings";
 import Quotation from "@/models/Quotation";
 import Trip from "@/models/Trip";
+import User from "@/models/User";
 import Destination from "@/models/Destination";
 import Partner from "@/models/Partner";
 import PartnerTrip from "@/models/PartnerTrip";
@@ -87,6 +88,16 @@ export async function POST(request: Request) {
       const response = await operations[operation as keyof typeof operations](args);
       await writePublicCache(cacheKey, response);
       return ok(response);
+    }
+    if (operation === "getTravelerContact") {
+      // The signed-in traveller's own contact details, to prefill booking forms.
+      const user = await requireApiRole(["tenant_traveler"]);
+      const me = await (await tenantModel(User)).findById(user.id).select("name email phone").lean<{ name?: string; email?: string; phone?: string }>();
+      if (!me) return fail("Traveller not found", 404);
+      // Phone-only accounts get a generated placeholder email; never offer that as a contact address.
+      const email = me.email && !/@phone\./i.test(me.email) ? me.email : "";
+      const name = me.name && me.name !== "Pending traveler" ? me.name : "";
+      return ok({ name, email, phone: me.phone ?? "" });
     }
     if (operation === "getTravelerAllBookings") {
       const user = await requireApiRole(["tenant_traveler"]);

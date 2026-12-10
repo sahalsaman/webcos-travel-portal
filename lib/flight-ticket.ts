@@ -1,4 +1,4 @@
-import { buildMultiPagePdf, pdfLine } from "@/lib/simple-pdf";
+import { buildMultiPagePdf, pdfLine, pdfPlaceImage, type PdfRgbImage } from "@/lib/simple-pdf";
 
 type Json = Record<string, unknown>;
 type StoredLeg = Json & { transactionId: number; amount?: number; currency?: string; status?: string; supplierBookingResponse?: Json | null; supplierResponse?: Json | null; itinerary?: Json | null; contactInfo?: Json | null };
@@ -124,7 +124,8 @@ const money = (amount: number, currency: string) => `${currency} ${Math.round(am
 const rect = (x: number, y: number, width: number, height: number, color: string) => `${color} rg ${x} ${y} ${width} ${height} re f`;
 
 /** A4 e-ticket PDF (Helvetica, ASCII-safe) built from the same ticket view. */
-export function createFlightTicketPdf(ticket: FlightTicket, brand: { name: string; siteUrl?: string; primaryColor?: string }) {
+/** `logos` maps an airline code (e.g. "6E") to its decoded logo; missing logos are simply left out. */
+export function createFlightTicketPdf(ticket: FlightTicket, brand: { name: string; siteUrl?: string; primaryColor?: string }, logos: Record<string, PdfRgbImage> = {}) {
   const accent = (() => { const hex = (brand.primaryColor || "#0d4f8b").replace("#", ""); const value = hex.length === 6 ? hex : "0d4f8b"; return [0, 2, 4].map((i) => (parseInt(value.slice(i, i + 2), 16) / 255).toFixed(3)).join(" "); })();
   const pages: string[][] = []; let page: string[] = []; let y = 0;
   const newPage = () => { page = []; pages.push(page); y = 800; };
@@ -147,7 +148,9 @@ export function createFlightTicketPdf(ticket: FlightTicket, brand: { name: strin
     write(`${ticketDate(journey.departure)}  |  ${journey.stops ? `${journey.stops} stop` : "Non stop"}`, 400, 9);
     y -= 28;
     journey.segments.forEach((segment) => {
-      write(`${segment.airline}  ${segment.flightNo}`, 48, 10, true); write(`PNR: ${segment.pnr || "pending"}`, 430, 10, true, accent); y -= 15;
+      const logo = logos[segment.airlineCode];
+      if (logo) page.push(pdfPlaceImage(logo.name, 48, y - 5, 18, 18));
+      write(`${segment.airline}  ${segment.flightNo}`, logo ? 72 : 48, 10, true); write(`PNR: ${segment.pnr || "pending"}`, 430, 10, true, accent); y -= 15;
       write(`${ticketClock(segment.departure)}  ${segment.from}  ${segment.fromAirport}${segment.departureTerminal ? `, T${segment.departureTerminal.replace(/^terminal\s*/i, "")}` : ""}`, 48, 9); write(ticketDate(segment.departure), 430, 9); y -= 13;
       write(`${ticketClock(segment.arrival)}  ${segment.to}  ${segment.toAirport}${segment.arrivalTerminal ? `, T${segment.arrivalTerminal.replace(/^terminal\s*/i, "")}` : ""}`, 48, 9); write(ticketDate(segment.arrival), 430, 9); y -= 13;
       write(`${segment.duration}  |  ${segment.cabin}${segment.refundable ? `  |  ${segment.refundable}` : ""}`, 48, 8, false, "0.4 0.43 0.5"); y -= 21;
@@ -169,5 +172,5 @@ export function createFlightTicketPdf(ticket: FlightTicket, brand: { name: strin
   page.push(rect(40, y - 6, 515, 22, "0.93 0.95 0.98")); write("Total paid", 48, 11, true); write(money(ticket.fare.total, ticket.currency), 450, 11, true); y -= 34;
   need(24, 28); write("Carry a valid photo ID. Check in at least 2 hours before departure (domestic) and 3 hours (international).", 40, 8, false, "0.4 0.43 0.5"); y -= 12;
   if (brand.siteUrl) write(brand.siteUrl, 40, 8, false, "0.4 0.43 0.5");
-  return buildMultiPagePdf(pages);
+  return buildMultiPagePdf(pages, undefined, Object.values(logos));
 }
