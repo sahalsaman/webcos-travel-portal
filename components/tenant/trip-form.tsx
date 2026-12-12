@@ -117,6 +117,7 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
   const [childPolicy, setChildPolicy] = useState<ChildPolicyDTO>({ ...DEFAULT_CHILD_POLICY, ...trip?.childPolicy });
   const [addonActivities, setAddonActivities] = useState<Array<{ activity_id: string; day: number }>>(() => (trip?.addonActivities ?? []).map((item) => ({ activity_id: typeof item.activity_id === "string" ? item.activity_id : item.activity_id._id, day: item.day ?? 1 })));
   const changeItinerary = (items: ItineraryItem[]) => setItinerary(items);
+  const [pickingAddonActivity, setPickingAddonActivity] = useState(false);
   const savedDurationDays = initialDurationDays(trip);
   const [packageDuration, setPackageDuration] = useState(
     `${savedDurationDays} Days / ${savedDurationDays - 1} Night${savedDurationDays === 2 ? "" : "s"}`,
@@ -441,7 +442,7 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
       </Card>
 
       <Card>
-        <CardContent className="space-y-6 p-6"><PackageAddonsEditor value={addons} onChange={setAddons} /><AddonActivitiesEditor value={addonActivities} onChange={setAddonActivities} activities={activities} country={form.country} days={Math.max(1, itinerary.length)} /></CardContent>
+        <CardContent className="space-y-6 p-6"><PackageAddonsEditor value={addons} onChange={setAddons} extraAction={<Button type="button" variant="outline" onClick={() => setPickingAddonActivity(true)}><Plus className="size-4" />Select add-on activities</Button>} /><AddonActivitiesEditor value={addonActivities} onChange={setAddonActivities} activities={activities} country={form.country} days={Math.max(1, itinerary.length)} picking={pickingAddonActivity} onPickingChange={setPickingAddonActivity} /></CardContent>
       </Card>
 
             <PricePreview seasonalPrices={form.seasonalPrices} basePrice={form.basePrice} itinerary={itinerary} hotels={hotels} activities={activities} startDate={fixedDeparture ? form.startDate : ""} />

@@ -18,7 +18,8 @@ const ItinerarySchema = new Schema(
       default: [],
     },
     transports: {
-      type: [{ vehicle_id: { type: Schema.Types.ObjectId, ref: "Vehicle", required: true }, _id: false }],
+      // An inventory vehicle, or a temporary transport described only in this package (title + description).
+      type: [{ vehicle_id: { type: Schema.Types.ObjectId, ref: "Vehicle", default: null }, title: { type: String, default: "", trim: true }, description: { type: String, default: "" }, _id: false }],
       default: [],
     },
     hotels: {

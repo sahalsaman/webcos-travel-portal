@@ -69,10 +69,16 @@ function assetDetails(asset: unknown, fallback: string) {
   return { title: value.name || fallback, description: value.description || "" };
 }
 
+/** An inventory vehicle, or a temporary transport's own title/description. */
+function transportDetails(item: { vehicle_id?: unknown; title?: string; description?: string }) {
+  const vehicle = assetDetails(item.vehicle_id, item.title || "Selected transport");
+  return { title: vehicle.title, description: vehicle.description || item.description || "" };
+}
+
 function itineraryHeight(day: BookingConfirmation["trip"]["itinerary"][number]) {
   let height = 52;
   if (day.description) height += wrapText(day.description, 78).length * 10 + 4;
-  (day.transports ?? []).forEach((item) => { height += 11 + wrapText(assetDetails(item.vehicle_id, "Selected transport").description, 56).length * 9 + 5; });
+  (day.transports ?? []).forEach((item) => { height += 11 + wrapText(transportDetails(item).description, 56).length * 9 + 5; });
   (day.hotels ?? []).forEach((hotel) => { height += 11 + wrapText(assetDetails(hotel.hotel_id, "Selected hotel").description, 56).length * 9 + 5; });
   if (day.meals?.length) height += 22;
   (day.sightseeing ?? []).forEach((place) => { height += 11 + wrapText(place.description || "", 55).length * 9 + 4; });
@@ -116,7 +122,7 @@ function renderItineraryDay(
     y -= 5;
   };
 
-  addRows("TRANSPORT", (day.transports ?? []).map((item) => assetDetails(item.vehicle_id, "Selected transport")));
+  addRows("TRANSPORT", (day.transports ?? []).map(transportDetails));
   addRows("STAY", (day.hotels ?? []).map((hotel) => assetDetails(hotel.hotel_id, "Selected hotel")));
   if (day.meals?.length) {
     commands.push(line("MEALS", 62, y, 7, false, MUTED));

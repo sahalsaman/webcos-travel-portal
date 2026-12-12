@@ -11,7 +11,7 @@ import { PRICE_BASES, PRICE_BASIS_LABELS } from "@/lib/price-basis";
 import type { PackageAddon } from "@/types";
 
 /** Optional extras travellers can add while booking (airport transfer, scuba dive, candle-light dinner …). */
-export function PackageAddonsEditor({ value, onChange }: { value: PackageAddon[]; onChange: (addons: PackageAddon[]) => void }) {
+export function PackageAddonsEditor({ value, onChange, extraAction }: { value: PackageAddon[]; onChange: (addons: PackageAddon[]) => void; extraAction?: React.ReactNode }) {
   const update = (index: number, patch: Partial<PackageAddon>) => onChange(value.map((addon, position) => (position === index ? { ...addon, ...patch } : addon)));
   return (
     <div className="space-y-4">
@@ -20,7 +20,10 @@ export function PackageAddonsEditor({ value, onChange }: { value: PackageAddon[]
           <h2 className="flex items-center gap-2 text-lg font-semibold"><PackagePlus className="size-5 text-primary" />Add-ons</h2>
           <p className="text-sm text-muted-foreground">Optional extras the traveller can add while booking. Their price is added to the booking total.</p>
         </div>
-        <Button type="button" variant="outline" onClick={() => onChange([...value, { name: "", image: "", description: "", price: 0, priceBasis: "person" }])}><Plus className="size-4" />Add add-on</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => onChange([...value, { name: "", image: "", description: "", price: 0, priceBasis: "person" }])}><Plus className="size-4" />Add add-on</Button>
+          {extraAction}
+        </div>
       </div>
       {value.length ? (
         <div className="grid gap-4 lg:grid-cols-2">

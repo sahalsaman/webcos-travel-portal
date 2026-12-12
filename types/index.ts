@@ -59,7 +59,10 @@ export interface ItineraryScheduleItem {
 }
 
 export interface ItineraryTransport {
-  vehicle_id: VehicleDTO | string;
+  /** Inventory vehicle; empty for a temporary transport described by title/description. */
+  vehicle_id?: VehicleDTO | string | null;
+  title?: string;
+  description?: string;
 }
 
 export interface ItineraryHotel {

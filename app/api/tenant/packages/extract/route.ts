@@ -6,6 +6,8 @@ import { tenantModel } from "@/lib/tenant-db";
 import { seasonRange } from "@/lib/gemini";
 import Hotel from "@/models/Hotel";
 import Activity from "@/models/Activity";
+import Vehicle from "@/models/Vehicle";
+import { stockPhotoSearcher } from "@/lib/stock-photos";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const supportedTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
@@ -35,7 +37,7 @@ function suggestionList(value: unknown) { return Array.isArray(value) ? value.fi
 function itinerary(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.map((item, index) => {
-    if (typeof item === "string") return { day: index + 1, title: string(item), description: "", specials: [], highlights: [], schedule: [], sightseeing: [], activity: [] as Array<{ name: string; description: string; image: string; price: number }>, hotel: { name: "", roomRate: 0, sleeps: 2 } };
+    if (typeof item === "string") return { day: index + 1, title: string(item), description: "", specials: [], highlights: [], schedule: [], sightseeing: [], activity: [] as Array<{ name: string; description: string; image: string; price: number }>, hotel: { name: "", roomRate: 0, sleeps: 2 }, transport: { name: "", description: "" }, meals: [] as Array<"breakfast" | "lunch" | "dinner"> };
     const day = item && typeof item === "object" ? item as Record<string, unknown> : {};
     const schedule = Array.isArray(day.schedule) ? day.schedule.map((entry) => {
       const value = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
@@ -46,9 +48,10 @@ function itinerary(value: unknown) {
       return { name: string(value.name) || string(value.title), description: string(value.description), image: string(value.image) || string(value.photoUrl), price: number(value.pricePerPerson ?? value.price) };
     }).filter((entry) => entry.name) : [];
     const hotel = day.hotel && typeof day.hotel === "object" ? day.hotel as Record<string, unknown> : {};
+    const transport = day.transport && typeof day.transport === "object" ? day.transport as Record<string, unknown> : {};
     const rawHighlights: unknown[] = Array.isArray(day.highlight_images) ? day.highlight_images : Array.isArray(day.highlights) ? day.highlights : [];
     const highlights = rawHighlights.map((image) => typeof image === "string" ? { image } : { image: string((image as Record<string, unknown>)?.image) }).filter((item) => item.image);
-    return { day: number(day.day) || index + 1, title: string(day.title) || `Day ${index + 1}`, description: string(day.overview) || string(day.description), specials: list(day.special_highlights ?? day.specials), highlights, schedule, sightseeing: places("sightseeing"), activity: places("activity"), hotel: { name: string(hotel.name), roomRate: number(hotel.roomRatePerNight ?? hotel.roomRate), sleeps: number(hotel.sleeps) || 2 } };
+    return { day: number(day.day) || index + 1, title: string(day.title) || `Day ${index + 1}`, description: string(day.overview) || string(day.description), specials: list(day.special_highlights ?? day.specials), highlights, schedule, sightseeing: places("sightseeing"), activity: places("activity"), hotel: { name: string(hotel.name), roomRate: number(hotel.roomRatePerNight ?? hotel.roomRate), sleeps: number(hotel.sleeps) || 2 }, transport: { name: string(transport.name), description: string(transport.description) }, meals: list(day.meals).map((meal) => meal.toLowerCase()).filter((meal): meal is "breakfast" | "lunch" | "dinner" => meal === "breakfast" || meal === "lunch" || meal === "dinner") };
   }).filter((day) => day.title);
 }
 function services(value: unknown): PackageService[] {
@@ -102,20 +105,24 @@ const sameName = (a: string, b: string) => { const x = a.toLowerCase().trim(), y
  */
 async function linkInventory(draft: Awaited<ReturnType<typeof normalize>>) {
   await connectDB();
-  const [hotels, activities] = await Promise.all([
+  const [hotels, activities, vehicles] = await Promise.all([
     (await tenantModel(Hotel)).find({ status: { $ne: "inactive" } }).select("name rooms._id rooms.name rooms.category rooms.price rooms.capacity").lean<Array<{ _id: unknown; name: string; rooms?: Array<{ _id: unknown; name?: string; category?: string; price?: number; capacity?: number }> }>>(),
     (await tenantModel(Activity)).find({ status: { $ne: "inactive" } }).select("title shortDescription images basePrice country").lean<Array<{ _id: unknown; title: string; shortDescription?: string; images?: string[]; basePrice?: number; country?: string }>>(),
+    (await tenantModel(Vehicle)).find({ status: { $ne: "inactive" } }).select("name country").lean<Array<{ _id: unknown; name: string; country?: string }>>(),
   ]);
   const findActivity = (name: string) => activities.find((activity) => sameName(activity.title, name) && (!activity.country || !draft.country || activity.country.toLowerCase() === draft.country.toLowerCase()));
   const itinerary = draft.itinerary.map((day) => {
-    const { hotel, ...rest } = day;
+    const { hotel, transport, ...rest } = day;
     const match = hotel.name ? hotels.find((item) => sameName(item.name, hotel.name)) : undefined;
     const room = match?.rooms?.find((item) => Number(item.price) > 0) ?? match?.rooms?.[0];
     const option = match
       ? { hotel_id: String(match._id), room_id: room ? String(room._id) : null, roomName: room ? room.name || room.category || "" : "", isDefault: true, extraPrice: 0, priceBasis: "person", roomRate: 0, capacity: room?.capacity || 2 }
       : hotel.name ? { name: hotel.name, description: "", image: "", temporary: true, isDefault: true, extraPrice: 0, priceBasis: "person", roomRate: hotel.roomRate, capacity: hotel.sleeps } : null;
     const activity = rest.activity.map((item) => { const found = findActivity(item.name); return found ? { activity_id: String(found._id), name: found.title, description: found.shortDescription || item.description, image: found.images?.[0] || item.image, price: Number(found.basePrice) || 0 } : item; });
-    return { ...rest, hotels: option ? [option] : [], transports: [], meals: [], activity };
+    // Transport: an inventory vehicle with the same name, else a temporary transport.
+    const vehicle = transport.name ? vehicles.find((item) => sameName(item.name, transport.name) && (!item.country || !draft.country || item.country.toLowerCase() === draft.country.toLowerCase())) : undefined;
+    const transports = vehicle ? [{ vehicle_id: String(vehicle._id) }] : transport.name ? [{ vehicle_id: null, title: transport.name, description: transport.description }] : [];
+    return { ...rest, hotels: option ? [option] : [], transports, activity };
   });
   const addonActivities = draft.addonActivityIdeas.flatMap((idea) => { const found = findActivity(idea.name); return found ? [{ activity_id: String(found._id), day: Math.min(idea.day, Math.max(1, itinerary.length)) }] : []; });
   const missingActivities = draft.addonActivityIdeas.filter((idea) => !findActivity(idea.name)).map((idea) => ({ name: idea.name, description: "Suggested add-on activity", location: draft.destination }));
@@ -137,8 +144,8 @@ export async function POST(request: Request) {
     if (file instanceof File && (!file.size || file.size > MAX_FILE_SIZE)) return fail("The file must be 10 MB or smaller", 422);
 
     const prompt = `Create one detailed travel package from the user's request and/or attached source file. Return ONLY valid JSON with this exact shape:
-{"title":"","destination":"","country":"","durationDays":0,"basePrice":0,"description":"","images":[""],"inclusions":[""],"exclusions":[""],"itinerary":[{"day":1,"title":"","overview":"","special_highlights":[""],"highlight_images":[""],"schedule":[{"time":"08:00","activity":"","description":""}],"sightseeing":[{"name":"","photoUrl":"","description":""}],"activity":[{"name":"","photoUrl":"","description":"","pricePerPerson":0}],"hotel":{"name":"","roomRatePerNight":0,"sleeps":2}}],"seasons":[{"name":"Default","start":"","end":"","pricePerAdult":0}],"childPolicy":{"freeChildren":0,"freeInfants":99,"childWithBedPercent":null,"childWithoutBedPercent":null,"infantPercent":null},"addonActivities":[{"name":"","day":1}],"pickupLocation":"","category":"Holiday Package","packageType":"Standard","climate":"","tags":[""],"includedServices":[""],"fixedPrice":false,"featured":false,"destinations":[{"name":"","description":"","location":""}],"hotels":[{"name":"","description":"","location":""}],"transportation":[{"name":"","description":"","location":""}],"activities":[{"name":"","description":"","location":""}]}
-Pricing rules: hotels and activities are priced separately and added to the package price, so "seasons[].pricePerAdult" is ONLY the package's own part per adult (transport, guide, meals, entry tickets not listed as activities, margin) — never include hotels or activities in it. The first season is "Default" with empty start/end; add peak/off seasons only when the place has clear seasons, start/end as "MM-DD" (they repeat every year). Every day that ends with an overnight stay has "hotel" with the hotel name, a realistic room rate per night in INR and how many people a room sleeps; the last day usually has no hotel (empty name). Activities have a realistic price per person in INR (0 if free). childPolicy: free counts are 0, 1, 2 or 99 (= all); percents are of the adult package price, null = same as adult. addonActivities: 0 to 4 optional extra activities a traveller could add, with the trip day. Rules: Do not invent facts. Use an empty string, 0, or [] when unavailable. Convert price to a number without currency symbols. Generate one complete itinerary object for every day in durationDays, with a meaningful overview, highlights, at least two time-wise schedule entries, sightseeing, and activities whenever the source supports them. Schedule time must use 24-hour HH:MM. For includedServices use only these IDs: ${PACKAGE_SERVICES.join(", ")}. The user request is: ${promptValue || "Use only the attached file."}`;
+{"title":"","destination":"","country":"","durationDays":0,"basePrice":0,"description":"","images":[""],"inclusions":[""],"exclusions":[""],"itinerary":[{"day":1,"title":"","overview":"","special_highlights":[""],"highlight_images":[""],"schedule":[{"time":"08:00","activity":"","description":""}],"sightseeing":[{"name":"","photoUrl":"","description":""}],"activity":[{"name":"","photoUrl":"","description":"","pricePerPerson":0}],"hotel":{"name":"","roomRatePerNight":0,"sleeps":2},"transport":{"name":"","description":""},"meals":["breakfast"]}],"seasons":[{"name":"Default","start":"","end":"","pricePerAdult":0}],"childPolicy":{"freeChildren":0,"freeInfants":99,"childWithBedPercent":null,"childWithoutBedPercent":null,"infantPercent":null},"addonActivities":[{"name":"","day":1}],"pickupLocation":"","category":"Holiday Package","packageType":"Standard","climate":"","tags":[""],"includedServices":[""],"fixedPrice":false,"featured":false,"destinations":[{"name":"","description":"","location":""}],"hotels":[{"name":"","description":"","location":""}],"transportation":[{"name":"","description":"","location":""}],"activities":[{"name":"","description":"","location":""}]}
+Pricing rules: hotels and activities are priced separately and added to the package price, so "seasons[].pricePerAdult" is ONLY the package's own part per adult (transport, guide, meals, entry tickets not listed as activities, margin) — never include hotels or activities in it. The first season is "Default" with empty start/end; add peak/off seasons only when the place has clear seasons, start/end as "MM-DD" (they repeat every year). Every day that ends with an overnight stay has "hotel" with the hotel name, a realistic room rate per night in INR and how many people a room sleeps; the last day usually has no hotel (empty name). "transport" is that day's vehicle or transfer (e.g. "Private Innova Crysta with driver", "Airport transfer by sedan"), empty name if none. "meals" lists only the included meals of the day from "breakfast", "lunch", "dinner". Activities have a realistic price per person in INR (0 if free). childPolicy: free counts are 0, 1, 2 or 99 (= all); percents are of the adult package price, null = same as adult. addonActivities: 0 to 4 optional extra activities a traveller could add, with the trip day. Rules: Do not invent facts. Use an empty string, 0, or [] when unavailable. Convert price to a number without currency symbols. Generate one complete itinerary object for every day in durationDays, with a meaningful overview, highlights, at least two time-wise schedule entries, sightseeing, and activities whenever the source supports them. Schedule time must use 24-hour HH:MM. For includedServices use only these IDs: ${PACKAGE_SERVICES.join(", ")}. The user request is: ${promptValue || "Use only the attached file."}`;
     const content = file instanceof File ? Buffer.from(await file.arrayBuffer()).toString("base64") : null;
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
     const parts: Array<Record<string, unknown>> = [{ text: prompt }];
@@ -174,9 +181,45 @@ Pricing rules: hotels and activities are priced separately and added to the pack
     } catch {
       return fail("Gemini returned package details in an unreadable format. Please try again.", 502);
     }
-    return ok(await linkInventory(await normalize(parsed)));
+    return ok(await withPhotos(await linkInventory(await normalize(parsed))));
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") return fail("Gemini took too long to respond. Please try again with a shorter prompt or a smaller file.", 504);
     return handleError(error);
   }
+}
+
+/**
+ * Real photos for the draft from the agency's Unsplash / Pexels key: 1–5 package images,
+ * an image for each sightseeing place (up to 12 searches) and day images taken from that
+ * day's sightseeing photos (else one search for the day). AI-invented image links are
+ * dropped when a photo service is connected, because they are usually broken.
+ */
+async function withPhotos<T extends { destination: string; country: string; images: string[]; itinerary: Array<{ title: string; highlights: Array<{ image: string }>; sightseeing: Array<{ name: string; image: string }> }> }>(draft: T) {
+  const photos = await stockPhotoSearcher();
+  if (!photos) return { ...draft, photos: { source: null, credits: [] as string[], message: "Add an Unsplash or Pexels API key in Settings → Integrations → Stock photos to get images automatically." } };
+  const where = [draft.destination, draft.country].filter(Boolean).join(" ");
+  const credits = new Set<string>();
+  const take = (photo: { url: string; credit: string } & Parameters<typeof photos.use>[0]) => { credits.add(photo.credit); return photos.use(photo); };
+  let budget = 12;
+  const itinerary = [];
+  for (const day of draft.itinerary) {
+    const sightseeing = await Promise.all(day.sightseeing.map(async (place) => {
+      if (budget <= 0) return { ...place, image: "" };
+      budget -= 1;
+      const [photo] = await photos.find(`${place.name} ${where}`, 1);
+      return { ...place, image: photo ? take(photo) : "" };
+    }));
+    let highlights = sightseeing.filter((place) => place.image).slice(0, 2).map((place) => ({ image: place.image }));
+    if (!highlights.length && budget > 0) {
+      budget -= 1;
+      const [photo] = await photos.find(`${day.title} ${where}`, 1);
+      highlights = photo ? [{ image: take(photo) }] : [];
+    }
+    itinerary.push({ ...day, sightseeing, highlights });
+  }
+  const cover = await photos.find(`${where} travel`, 5);
+  const fromDays = itinerary.flatMap((day) => day.sightseeing.map((place) => place.image)).filter(Boolean);
+  const images = [...new Set([...cover.map(take), ...fromDays])].slice(0, 5);
+  await photos.reportUsed();
+  return { ...draft, images, itinerary, photos: { source: photos.source, credits: [...credits].slice(0, 30), message: photos.error || (images.length ? "" : "No photos were found for this destination. Add at least one image before saving.") } };
 }
