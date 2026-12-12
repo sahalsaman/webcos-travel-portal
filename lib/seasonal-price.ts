@@ -1,7 +1,9 @@
 export type SeasonalPrice = { name: string; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number };
 
-/** Uses month/day ranges every year; a season without dates is the default fallback. */
-export function activeSeasonPrice(seasons: SeasonalPrice[] | undefined, on = new Date()) {
+/**
+ * Copy: voibee/lib/seasonal-price.ts (keep both the same).
+ * Uses month/day ranges every year; a season without dates is the default fallback. */
+export function activeSeasonPrice<T extends SeasonalPrice>(seasons: T[] | undefined, on = new Date()) {
   const list = seasons ?? [];
   const key = `${String(on.getMonth() + 1).padStart(2, "0")}-${String(on.getDate()).padStart(2, "0")}`;
   const active = list.find((season) => {

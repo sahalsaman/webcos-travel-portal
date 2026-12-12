@@ -23,9 +23,13 @@ import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { getBusiness } from "@/lib/business";
 import { isFixedDepartureBookingClosed, syncFixedDepartureStatus } from "@/lib/fixed-departure-status";
 import { sendBookingWhatsApp } from "@/lib/wabis";
-import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
 import { evaluateCompliance } from "@/lib/package-compliance";
 import { packageExtras } from "@/lib/package-extras";
+import { addonActivities, includedActivities, maxRooms, minRooms, packageAdultPrice, stayDays, stayPricing, type AddonActivity, type PackageStayDay } from "@/lib/package-pricing";
+import Activity from "@/models/Activity";
+
+/** Activity fields the package price needs (season prices and child rules). */
+const ACTIVITY_PRICE_FIELDS = "title images shortDescription basePrice childPrice freeChildren freeInfants infantPrice seasonalPrices";
 import { queueEmail, sendPackageBookingEmail } from "@/lib/booking-emails";
 import { heldFlightGroup, linkFlightsToPackage, PackageFlightError } from "@/lib/package-flight";
 import Lead from "@/models/Lead";
@@ -74,11 +78,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const bookingDate = body.travelStartDate ? new Date(`${body.travelStartDate}T12:00:00`) : new Date(trip.startDate);
-    const season = activeSeasonPrice(trip.seasonalPrices as SeasonalPrice[] | undefined, bookingDate);
+    const startKey = (body.travelStartDate || new Date(trip.startDate).toISOString()).slice(0, 10);
     const settings = await getSettings();
+    // The package's own price for its season on the travel date, per traveller (child rules apply).
     const breakdown = packagePrice({
-      adultPrice: season?.displayPrice ?? trip.basePrice,
+      adultPrice: packageAdultPrice(trip as never, startKey),
       commission,
       policy: trip.childPolicy,
       pax: body.travelerDetails,
@@ -94,15 +98,32 @@ export async function POST(request: Request) {
     const visaFee = compliance.missing.visa ? Number(trip.visaFee || 0) : 0;
     const permitFee = compliance.missing.permit ? Number(trip.permitFee || 0) : 0;
     const complianceFee = visaFee * compliance.missing.visa + permitFee * compliance.missing.permit;
-    const activityAmount = Number(body.activityAmount || 0);
     breakdown.travelerPays += complianceFee;
     breakdown.adminReceives += complianceFee;
+    // Hotels (per room per night), included and add-on activities (per traveller), all by season,
+    // are priced from the package, its hotels and its activities — never from the browser.
+    const ActivityModel = await tenantModel(Activity);
+    const priced = await (await tenantModel(Trip)).findById(trip._id).select("itinerary.day itinerary.title itinerary.hotels itinerary.activity addons addonActivities")
+      .populate({ path: "itinerary.hotels.hotel_id", model: await tenantModel(Hotel), select: "name rooms", strictPopulate: false })
+      .populate({ path: "itinerary.activity.activity_id", model: ActivityModel, select: ACTIVITY_PRICE_FIELDS, strictPopulate: false })
+      .populate({ path: "addonActivities.activity_id", model: ActivityModel, select: ACTIVITY_PRICE_FIELDS, strictPopulate: false })
+      .lean<{ itinerary?: PackageStayDay[]; addonActivities?: AddonActivity[] }>();
+    const itinerary = priced?.itinerary ?? [];
+    const stayPax = { adults: body.travelerDetails.adults, childrenWithBed: body.travelerDetails.childrenWithBed, childrenWithoutBed: body.travelerDetails.childrenWithoutBed, infants: body.travelerDetails.infants };
+    let stay: ReturnType<typeof stayPricing> | null = null;
+    if (stayDays(itinerary).length) {
+      const rooms = body.rooms ?? minRooms(itinerary, body.hotelChoices, stayPax, startKey);
+      if (rooms > maxRooms(stayPax)) return fail("Each room needs at least one adult", 422);
+      stay = stayPricing(itinerary, body.hotelChoices, rooms, stayPax, startKey);
+      if (stay.error) return fail(stay.error, 422);
+      breakdown.travelerPays += stay.amount;
+      breakdown.adminReceives += stay.amount;
+    }
+    const activityCharges = [...includedActivities(itinerary, stayPax, startKey).map((item) => ({ ...item, included: true })), ...addonActivities(priced?.addonActivities, body.addonActivityIds, stayPax, startKey).map((item) => ({ ...item, included: false }))];
+    const activityAmount = activityCharges.reduce((sum, item) => sum + item.amount, 0);
     breakdown.travelerPays += activityAmount;
     breakdown.adminReceives += activityAmount;
-    // Hotel upgrades and add-ons chosen by the traveller, priced from the package.
-    const priced = await (await tenantModel(Trip)).findById(trip._id).select("itinerary.day itinerary.title itinerary.hotels addons")
-      .populate({ path: "itinerary.hotels.hotel_id", model: await tenantModel(Hotel), select: "name", strictPopulate: false }).lean();
-    const extras = packageExtras((priced ?? {}) as never, body, body.travelerDetails);
+    const extras = packageExtras((priced ?? {}) as never, { ...body, hotelChoices: [] }, { ...body.travelerDetails, rooms: stay?.rooms ?? body.rooms }, { skipHotels: true });
     breakdown.travelerPays += extras.amount;
     breakdown.adminReceives += extras.amount;
 
@@ -121,7 +142,7 @@ export async function POST(request: Request) {
     const travelerId = await bookingTravelerId(user, travelerDetails, business._id);
 
     if (compliance.enquiry) {
-      return ok(await createEnquiry({ extras, business, trip, body, bookingNumber, travelerId, travelerDetails, travelStartDate, travelEndDate, breakdown, visaFee, permitFee, complianceFee, activityAmount, compliance, partnerId, partnerTripId }));
+      return ok(await createEnquiry({ extras, stay, activityCharges, business, trip, body, bookingNumber, travelerId, travelerDetails, travelStartDate, travelEndDate, breakdown, visaFee, permitFee, complianceFee, activityAmount, compliance, partnerId, partnerTripId }));
     }
 
     let heldFlights: Awaited<ReturnType<typeof heldFlightGroup>> | null = null;
@@ -192,6 +213,10 @@ export async function POST(request: Request) {
       flightTransactionIds: heldFlights?.transactionIds ?? [],
       flightStatus: heldFlights ? "held" : "",
       hotelSelections: extras.hotels,
+      activityCharges,
+      rooms: stay?.rooms ?? body.rooms ?? 0,
+      stayNights: stay?.nights ?? [],
+      stayAmount: stay?.amount ?? 0,
       addons: extras.addons,
       extrasAmount: extras.amount,
       // Online checkouts hold their seats for a limited time (lib/seat-holds.ts).
@@ -272,6 +297,8 @@ async function createEnquiry(input: {
   trip: { _id: unknown; title?: string; destination?: string };
   body: ReturnType<typeof bookingSchema.parse>;
   bookingNumber: string; travelerId: string;
+  stay: ReturnType<typeof stayPricing> | null;
+  activityCharges: unknown[];
   travelerDetails: { name: string; email: string; phone: string; travellers: number } & Record<string, unknown>;
   travelStartDate: Date; travelEndDate: Date;
   breakdown: ReturnType<typeof packagePrice>;
@@ -290,7 +317,7 @@ async function createEnquiry(input: {
     status: "pending", paymentStatus: "created", inventoryReserved: false,
   });
   // Driver write so "enquired" and the per-traveller answers survive an older cached schema.
-  await Bookings.collection.updateOne({ _id: booking._id, businessId: business._id }, { $set: { status: "enquired", hotelSelections: input.extras.hotels, addons: input.extras.addons, extrasAmount: input.extras.amount, travellerCompliance: compliance.travellerCompliance ?? null, wantsFlight: Boolean(body.wantsFlight), flightStatus: "" } });
+  await Bookings.collection.updateOne({ _id: booking._id, businessId: business._id }, { $set: { status: "enquired", activityCharges: input.activityCharges, rooms: input.stay?.rooms ?? 0, stayNights: input.stay?.nights ?? [], stayAmount: input.stay?.amount ?? 0, hotelSelections: input.extras.hotels, addons: input.extras.addons, extrasAmount: input.extras.amount, travellerCompliance: compliance.travellerCompliance ?? null, wantsFlight: Boolean(body.wantsFlight), flightStatus: "" } });
 
   const who = (compliance.travellerCompliance ?? []).filter((traveller) => traveller.visa?.hasDocument === false || traveller.permit?.hasDocument === false).map((traveller) => (traveller.name ? `${traveller.label} (${traveller.name})` : traveller.label));
   const needs = [compliance.missing.visa ? `visa for ${compliance.missing.visa}` : "", compliance.missing.permit ? `permit for ${compliance.missing.permit}` : ""].filter(Boolean).join(" and ");

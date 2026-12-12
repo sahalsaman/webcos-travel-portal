@@ -11,6 +11,7 @@ import Destination from "@/models/Destination";
 import { dateDrivenTripStatus, syncFixedDepartureStatuses } from "@/lib/fixed-departure-status";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 
+
 async function uniqueTripSlug(title: string) {
   const root = slugify(title) || "trip";
   let slug = root;

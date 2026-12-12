@@ -38,6 +38,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+
+.flight-testcase-log/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

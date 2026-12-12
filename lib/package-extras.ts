@@ -11,8 +11,9 @@ const defaultIndex = (options: HotelOption[]) => Math.max(0, options.findIndex((
  * from the PACKAGE — never from the browser. The default hotel of a day is in
  * the package price; another option adds extraPrice × units of its price basis.
  */
-export function packageExtras(trip: TripExtras, input: { hotelChoices?: Array<{ day: number; option: number }>; addonIds?: string[] }, pax: PaxCount) {
-  const hotels = (trip.itinerary ?? []).flatMap((day, position) => {
+export function packageExtras(trip: TripExtras, input: { hotelChoices?: Array<{ day: number; option: number }>; addonIds?: string[] }, pax: PaxCount, options: { skipHotels?: boolean } = {}) {
+  // Package hotels are priced per room by season in lib/package-pricing.ts.
+  const hotels = options.skipHotels ? [] : (trip.itinerary ?? []).flatMap((day, position) => {
     const options = day.hotels ?? [];
     if (options.length < 2) return [];
     const dayNumber = Number(day.day) || position + 1;

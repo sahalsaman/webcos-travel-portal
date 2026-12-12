@@ -15,6 +15,7 @@ import { TRIP_STATUSES } from "@/lib/constants";
 
 type Ctx = { params: Promise<{ id: string }> };
 
+
 async function duplicateSlug(sourceSlug: string) {
   const root = `${slugify(sourceSlug) || "package"}-copy`;
   let slug = root;

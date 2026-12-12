@@ -1,6 +1,11 @@
 import { fail, handleError, ok, requireApiRole } from "@/lib/api";
 import { CLIMATE_OPTIONS, PACKAGE_SERVICES, type PackageService } from "@/lib/constants";
 import { getBusinessCredentials } from "@/lib/business";
+import { connectDB } from "@/lib/db";
+import { tenantModel } from "@/lib/tenant-db";
+import { seasonRange } from "@/lib/gemini";
+import Hotel from "@/models/Hotel";
+import Activity from "@/models/Activity";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const supportedTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
@@ -30,7 +35,7 @@ function suggestionList(value: unknown) { return Array.isArray(value) ? value.fi
 function itinerary(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.map((item, index) => {
-    if (typeof item === "string") return { day: index + 1, title: string(item), description: "", specials: [], highlights: [], schedule: [], sightseeing: [], activity: [] };
+    if (typeof item === "string") return { day: index + 1, title: string(item), description: "", specials: [], highlights: [], schedule: [], sightseeing: [], activity: [] as Array<{ name: string; description: string; image: string; price: number }>, hotel: { name: "", roomRate: 0, sleeps: 2 } };
     const day = item && typeof item === "object" ? item as Record<string, unknown> : {};
     const schedule = Array.isArray(day.schedule) ? day.schedule.map((entry) => {
       const value = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
@@ -38,11 +43,12 @@ function itinerary(value: unknown) {
     }).filter((entry) => entry.time && entry.title) : [];
     const places = (key: "sightseeing" | "activity") => Array.isArray(day[key]) ? day[key].map((entry) => {
       const value = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
-      return { name: string(value.name) || string(value.title), description: string(value.description), image: string(value.image) || string(value.photoUrl) };
+      return { name: string(value.name) || string(value.title), description: string(value.description), image: string(value.image) || string(value.photoUrl), price: number(value.pricePerPerson ?? value.price) };
     }).filter((entry) => entry.name) : [];
+    const hotel = day.hotel && typeof day.hotel === "object" ? day.hotel as Record<string, unknown> : {};
     const rawHighlights: unknown[] = Array.isArray(day.highlight_images) ? day.highlight_images : Array.isArray(day.highlights) ? day.highlights : [];
     const highlights = rawHighlights.map((image) => typeof image === "string" ? { image } : { image: string((image as Record<string, unknown>)?.image) }).filter((item) => item.image);
-    return { day: number(day.day) || index + 1, title: string(day.title) || `Day ${index + 1}`, description: string(day.overview) || string(day.description), specials: list(day.special_highlights ?? day.specials), highlights, schedule, sightseeing: places("sightseeing"), activity: places("activity") };
+    return { day: number(day.day) || index + 1, title: string(day.title) || `Day ${index + 1}`, description: string(day.overview) || string(day.description), specials: list(day.special_highlights ?? day.specials), highlights, schedule, sightseeing: places("sightseeing"), activity: places("activity"), hotel: { name: string(hotel.name), roomRate: number(hotel.roomRatePerNight ?? hotel.roomRate), sleeps: number(hotel.sleeps) || 2 } };
   }).filter((day) => day.title);
 }
 function services(value: unknown): PackageService[] {
@@ -65,7 +71,55 @@ async function normalize(data: Record<string, unknown>) {
     packageType: string(data.packageType) || "Standard", climate: climate(data.climate), tags: list(data.tags),
     images: imageUrls(data.images), includedServices: services(data.includedServices), fixedPrice: Boolean(data.fixedPrice), featured: Boolean(data.featured),
     suggestions: { destinations, hotels: suggestionList(data.hotels), transportation: suggestionList(data.transportation), activities: suggestionList(data.activities) },
+    ...pricing(data),
   };
+}
+
+/** Seasonal own price (without hotels and activities) and child rules from the AI answer. */
+function pricing(data: Record<string, unknown>) {
+  const seasons = (Array.isArray(data.seasons) ? data.seasons : []).filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object").slice(0, 6).map((season, index) => ({
+    name: index === 0 ? "Default" : string(season.name) || `Season ${index}`, climate: "",
+    ...(index === 0 ? { startDate: "", endDate: "" } : (([startDate, endDate]) => ({ startDate, endDate }))(seasonRange(season.start, season.end))),
+    price: number(season.pricePerAdult ?? season.price), offerPrice: 0, agentPrice: 0,
+  })).filter((season, index) => index === 0 || (season.startDate && season.endDate));
+  const policy = data.childPolicy && typeof data.childPolicy === "object" ? data.childPolicy as Record<string, unknown> : {};
+  const free = (value: unknown) => { const count = number(value); return count >= 99 ? 99 : Math.min(2, count); };
+  const percent = (value: unknown) => value === null || value === undefined || value === "" ? null : Math.min(100, number(value));
+  return {
+    seasonalPrices: seasons,
+    ...(seasons[0]?.price ? { basePrice: seasons[0].price } : {}),
+    childPolicy: { freeChildren: free(policy.freeChildren), freeInfants: free(policy.freeInfants ?? 99), childWithBedPrice: percent(policy.childWithBedPercent), childWithoutBedPrice: percent(policy.childWithoutBedPercent), infantPrice: percent(policy.infantPercent), priceUnit: "percent" as const },
+    addonActivityIdeas: (Array.isArray(data.addonActivities) ? data.addonActivities : []).filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object").map((item) => ({ name: string(item.name), day: Math.max(1, number(item.day) || 1) })).filter((item) => item.name).slice(0, 4),
+  };
+}
+
+const sameName = (a: string, b: string) => { const x = a.toLowerCase().trim(), y = b.toLowerCase().trim(); return Boolean(x && y) && (x === y || x.includes(y) || y.includes(x)); };
+
+/**
+ * Links the AI draft to the agency's inventory: a hotel or activity with the same name
+ * becomes the inventory record (priced by its seasons); others stay as a temporary
+ * hotel / custom activity with the AI price. Add-on activities are kept only when found.
+ */
+async function linkInventory(draft: Awaited<ReturnType<typeof normalize>>) {
+  await connectDB();
+  const [hotels, activities] = await Promise.all([
+    (await tenantModel(Hotel)).find({ status: { $ne: "inactive" } }).select("name rooms._id rooms.name rooms.category rooms.price rooms.capacity").lean<Array<{ _id: unknown; name: string; rooms?: Array<{ _id: unknown; name?: string; category?: string; price?: number; capacity?: number }> }>>(),
+    (await tenantModel(Activity)).find({ status: { $ne: "inactive" } }).select("title shortDescription images basePrice country").lean<Array<{ _id: unknown; title: string; shortDescription?: string; images?: string[]; basePrice?: number; country?: string }>>(),
+  ]);
+  const findActivity = (name: string) => activities.find((activity) => sameName(activity.title, name) && (!activity.country || !draft.country || activity.country.toLowerCase() === draft.country.toLowerCase()));
+  const itinerary = draft.itinerary.map((day) => {
+    const { hotel, ...rest } = day;
+    const match = hotel.name ? hotels.find((item) => sameName(item.name, hotel.name)) : undefined;
+    const room = match?.rooms?.find((item) => Number(item.price) > 0) ?? match?.rooms?.[0];
+    const option = match
+      ? { hotel_id: String(match._id), room_id: room ? String(room._id) : null, roomName: room ? room.name || room.category || "" : "", isDefault: true, extraPrice: 0, priceBasis: "person", roomRate: 0, capacity: room?.capacity || 2 }
+      : hotel.name ? { name: hotel.name, description: "", image: "", temporary: true, isDefault: true, extraPrice: 0, priceBasis: "person", roomRate: hotel.roomRate, capacity: hotel.sleeps } : null;
+    const activity = rest.activity.map((item) => { const found = findActivity(item.name); return found ? { activity_id: String(found._id), name: found.title, description: found.shortDescription || item.description, image: found.images?.[0] || item.image, price: Number(found.basePrice) || 0 } : item; });
+    return { ...rest, hotels: option ? [option] : [], transports: [], meals: [], activity };
+  });
+  const addonActivities = draft.addonActivityIdeas.flatMap((idea) => { const found = findActivity(idea.name); return found ? [{ activity_id: String(found._id), day: Math.min(idea.day, Math.max(1, itinerary.length)) }] : []; });
+  const missingActivities = draft.addonActivityIdeas.filter((idea) => !findActivity(idea.name)).map((idea) => ({ name: idea.name, description: "Suggested add-on activity", location: draft.destination }));
+  return { ...draft, itinerary, addonActivities, suggestions: { ...draft.suggestions, activities: [...draft.suggestions.activities, ...missingActivities] }, linked: { hotels: itinerary.filter((day) => day.hotels[0] && "hotel_id" in day.hotels[0]).length, activities: itinerary.reduce((sum, day) => sum + day.activity.filter((item) => "activity_id" in item).length, 0), addons: addonActivities.length } };
 }
 
 export async function POST(request: Request) {
@@ -83,8 +137,8 @@ export async function POST(request: Request) {
     if (file instanceof File && (!file.size || file.size > MAX_FILE_SIZE)) return fail("The file must be 10 MB or smaller", 422);
 
     const prompt = `Create one detailed travel package from the user's request and/or attached source file. Return ONLY valid JSON with this exact shape:
-{"title":"","destination":"","country":"","durationDays":0,"basePrice":0,"description":"","images":[""],"inclusions":[""],"exclusions":[""],"itinerary":[{"day":1,"title":"","overview":"","special_highlights":[""],"highlight_images":[""],"schedule":[{"time":"08:00","activity":"","description":""}],"sightseeing":[{"name":"","photoUrl":"","description":""}],"activity":[{"name":"","photoUrl":"","description":""}]}],"pickupLocation":"","category":"Holiday Package","packageType":"Standard","climate":"","tags":[""],"includedServices":[""],"fixedPrice":false,"featured":false,"destinations":[{"name":"","description":"","location":""}],"hotels":[{"name":"","description":"","location":""}],"transportation":[{"name":"","description":"","location":""}],"activities":[{"name":"","description":"","location":""}]}
-Rules: Do not invent facts. Use an empty string, 0, or [] when unavailable. Convert price to a number without currency symbols. Generate one complete itinerary object for every day in durationDays, with a meaningful overview, highlights, at least two time-wise schedule entries, sightseeing, and activities whenever the source supports them. Schedule time must use 24-hour HH:MM. For includedServices use only these IDs: ${PACKAGE_SERVICES.join(", ")}. The user request is: ${promptValue || "Use only the attached file."}`;
+{"title":"","destination":"","country":"","durationDays":0,"basePrice":0,"description":"","images":[""],"inclusions":[""],"exclusions":[""],"itinerary":[{"day":1,"title":"","overview":"","special_highlights":[""],"highlight_images":[""],"schedule":[{"time":"08:00","activity":"","description":""}],"sightseeing":[{"name":"","photoUrl":"","description":""}],"activity":[{"name":"","photoUrl":"","description":"","pricePerPerson":0}],"hotel":{"name":"","roomRatePerNight":0,"sleeps":2}}],"seasons":[{"name":"Default","start":"","end":"","pricePerAdult":0}],"childPolicy":{"freeChildren":0,"freeInfants":99,"childWithBedPercent":null,"childWithoutBedPercent":null,"infantPercent":null},"addonActivities":[{"name":"","day":1}],"pickupLocation":"","category":"Holiday Package","packageType":"Standard","climate":"","tags":[""],"includedServices":[""],"fixedPrice":false,"featured":false,"destinations":[{"name":"","description":"","location":""}],"hotels":[{"name":"","description":"","location":""}],"transportation":[{"name":"","description":"","location":""}],"activities":[{"name":"","description":"","location":""}]}
+Pricing rules: hotels and activities are priced separately and added to the package price, so "seasons[].pricePerAdult" is ONLY the package's own part per adult (transport, guide, meals, entry tickets not listed as activities, margin) — never include hotels or activities in it. The first season is "Default" with empty start/end; add peak/off seasons only when the place has clear seasons, start/end as "MM-DD" (they repeat every year). Every day that ends with an overnight stay has "hotel" with the hotel name, a realistic room rate per night in INR and how many people a room sleeps; the last day usually has no hotel (empty name). Activities have a realistic price per person in INR (0 if free). childPolicy: free counts are 0, 1, 2 or 99 (= all); percents are of the adult package price, null = same as adult. addonActivities: 0 to 4 optional extra activities a traveller could add, with the trip day. Rules: Do not invent facts. Use an empty string, 0, or [] when unavailable. Convert price to a number without currency symbols. Generate one complete itinerary object for every day in durationDays, with a meaningful overview, highlights, at least two time-wise schedule entries, sightseeing, and activities whenever the source supports them. Schedule time must use 24-hour HH:MM. For includedServices use only these IDs: ${PACKAGE_SERVICES.join(", ")}. The user request is: ${promptValue || "Use only the attached file."}`;
     const content = file instanceof File ? Buffer.from(await file.arrayBuffer()).toString("base64") : null;
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
     const parts: Array<Record<string, unknown>> = [{ text: prompt }];
@@ -120,7 +174,7 @@ Rules: Do not invent facts. Use an empty string, 0, or [] when unavailable. Conv
     } catch {
       return fail("Gemini returned package details in an unreadable format. Please try again.", 502);
     }
-    return ok(await normalize(parsed));
+    return ok(await linkInventory(await normalize(parsed)));
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") return fail("Gemini took too long to respond. Please try again with a shorter prompt or a smaller file.", 504);
     return handleError(error);

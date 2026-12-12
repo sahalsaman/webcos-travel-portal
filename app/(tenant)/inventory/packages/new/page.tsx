@@ -1,4 +1,4 @@
-import { TripForm } from "@/components/trip-form";
+import { TripFormWithDraft } from "@/components/tenant/trip-form-with-draft";
 import { listTenantDestinations, listTenantActivities, listTenantInventoryAssets, listTenantSuppliers } from "@/lib/dashboard";
 import type { ActivityDTO, DestinationDTO, InventoryAssetDTO, SupplierDTO } from "@/types";
 
@@ -10,7 +10,7 @@ export default async function NewItineraryPage() {
         <h1 className="text-2xl font-bold">New Package</h1>
         <p className="text-muted-foreground">Create a scheduled or flexible travel Package</p>
       </div>
-      <TripForm destinations={destinations} suppliers={suppliers} hotels={hotels} vehicles={vehicles} activities={activities} />
+      <TripFormWithDraft destinations={destinations} suppliers={suppliers} hotels={hotels} vehicles={vehicles} activities={activities} />
     </div>
   );
 }

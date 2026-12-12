@@ -22,6 +22,7 @@ type PackageBookingLike = {
   bookingNumber: string; status?: string; paymentStatus?: string; seats?: number; totalAmount?: number; flightAmount?: number; refundAmount?: number;
   travelStartDate?: Date | string | null; travelEndDate?: Date | string | null; confirmationToken?: string;
   travelerDetails?: { name?: string; email?: string };
+  rooms?: number;
   priceLines?: Array<{ label: string; count: number; free: number; amount: number }>;
 };
 
@@ -47,6 +48,7 @@ export async function sendPackageBookingEmail(kind: PackageEmailKind, booking: P
       ["Package", tripTitle],
       ["Travel dates", booking.travelEndDate && formatDay(booking.travelEndDate) !== formatDay(booking.travelStartDate) ? `${formatDay(booking.travelStartDate)} – ${formatDay(booking.travelEndDate)}` : formatDay(booking.travelStartDate)],
       ["Travellers", lines.length > 1 ? lines.map((line) => `${line.count} ${line.label.toLowerCase()}${line.free ? ` (${line.free} free)` : ""}`).join(", ") : travellers(Number(booking.seats || 1))],
+      ["Rooms", booking.rooms ? String(booking.rooms) : ""],
       [kind === "refunded" ? "Refund" : kind === "confirmed" ? "Amount paid" : kind === "enquiry" ? "Estimated price" : "Total", formatMoney(kind === "refunded" ? Number(booking.refundAmount || total) : total)],
       ["Status", status.charAt(0).toUpperCase() + status.slice(1)],
     ];

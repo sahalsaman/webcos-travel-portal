@@ -18,6 +18,9 @@ const ActivitySchema = new Schema({
   freeInfants: { type: Number, default: 0, min: 0 },
   infantPrice: { type: Number, default: null, min: 0 },
   originalPrice: { type: Number, default: 0, min: 0 },
+  // Seasonal prices (lib/seasonal-price.ts): price = adult, childPrice = child (0 = adult price).
+  // basePrice / childPrice above mirror the Default season.
+  seasonalPrices: { type: [{ name: { type: String, required: true }, startDate: { type: String, default: "" }, endDate: { type: String, default: "" }, price: { type: Number, min: 0, required: true }, offerPrice: { type: Number, min: 0, default: 0 }, childPrice: { type: Number, min: 0, default: 0 }, agentPrice: { type: Number, min: 0, default: 0 }, _id: false }], default: [] },
   duration: { type: String, default: "" },
   highlights: { type: [String], default: [] },
   inclusions: { type: [String], default: [] },

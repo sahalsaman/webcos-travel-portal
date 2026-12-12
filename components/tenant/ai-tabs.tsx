@@ -9,6 +9,7 @@ const tabs = [
   ["/ai/destinations", "Generate destinations"],
   ["/ai/packages", "Generate packages"],
   ["/ai/hotels", "Generate hotels"],
+  ["/ai/activities", "Generate activities"],
 ] as const;
 
 export function AiTabs() {

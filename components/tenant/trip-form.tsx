@@ -18,7 +18,7 @@ import { emptyItineraryDay, ItineraryEditor, normalizeItineraryDay } from "@/com
 import { SupplierDrawer } from "@/components/supplier-drawer";
 import { CloudinaryImageUrlsField } from "@/components/cloudinary-image-urls-field";
 import type { ActivityDTO, ChildPolicyDTO, DestinationDTO, InventoryAssetDTO, ItineraryItem, PackageAddon, SupplierDTO, TripDTO } from "@/types";
-import { ChildPolicyEditor, DEFAULT_CHILD_POLICY, includedCosts, PriceBreakdownEditor } from "@/components/tenant/package-pricing-editor";
+import { AddonActivitiesEditor, ChildPolicyEditor, DEFAULT_CHILD_POLICY, PricePreview } from "@/components/tenant/package-pricing-editor";
 
 function toDateInput(d?: string) {
   return d ? new Date(d).toISOString().slice(0, 10) : "";
@@ -62,9 +62,11 @@ function supplierId(value: TripDTO["supplier"]) {
   return typeof value === "string" ? value : value?._id ?? "";
 }
 
-export function TripForm({ trip, destinations = [], suppliers = [], hotels = [], vehicles = [], activities = [] }: { trip?: TripDTO; destinations?: DestinationDTO[]; suppliers?: SupplierDTO[]; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[]; activities?: ActivityDTO[] }) {
+export function TripForm({ trip: editingTrip, draft, destinations = [], suppliers = [], hotels = [], vehicles = [], activities = [] }: { trip?: TripDTO; draft?: TripDTO; destinations?: DestinationDTO[]; suppliers?: SupplierDTO[]; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[]; activities?: ActivityDTO[] }) {
+  // Initial values: the package being edited, else an AI draft (a new package until saved).
+  const trip = editingTrip ?? draft;
   const router = useRouter();
-  const editing = Boolean(trip);
+  const editing = Boolean(editingTrip);
   const [loading, setLoading] = useState(false);
   const initialCountry = trip?.country
     ?? destinations.find((destination) => destination.title === trip?.destination)?.country
@@ -113,22 +115,8 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       : [emptyItineraryDay(1)],
   );
   const [childPolicy, setChildPolicy] = useState<ChildPolicyDTO>({ ...DEFAULT_CHILD_POLICY, ...trip?.childPolicy });
-  // New packages build their price from hotels & activities; existing ones keep their price until the agency opts in.
-  const [priceAuto, setPriceAuto] = useState(trip ? Boolean(trip.priceBreakdown?.auto) : true);
-  const [ownCost, setOwnCost] = useState(() => {
-    if (trip?.priceBreakdown?.auto) return Number(trip.priceBreakdown.ownCost) || 0;
-    const { hotelCost, activityCost } = includedCosts(trip?.itinerary ?? []);
-    return Math.max(0, Number(trip?.seasonalPrices?.[0]?.price ?? trip?.basePrice ?? 0) - hotelCost - activityCost);
-  });
-  const costs = includedCosts(itinerary);
-  // Auto mode: the Default season price = own costs + included hotels + activities.
-  function syncDefaultPrice(nextItinerary: ItineraryItem[], nextOwnCost: number, auto: boolean) {
-    if (!auto) return;
-    const included = includedCosts(nextItinerary);
-    const price = nextOwnCost + included.hotelCost + included.activityCost;
-    setForm((current) => ({ ...current, seasonalPrices: current.seasonalPrices.map((season, index) => index === 0 ? { ...season, price } : season) }));
-  }
-  const changeItinerary = (items: ItineraryItem[]) => { setItinerary(items); syncDefaultPrice(items, ownCost, priceAuto); };
+  const [addonActivities, setAddonActivities] = useState<Array<{ activity_id: string; day: number }>>(() => (trip?.addonActivities ?? []).map((item) => ({ activity_id: typeof item.activity_id === "string" ? item.activity_id : item.activity_id._id, day: item.day ?? 1 })));
+  const changeItinerary = (items: ItineraryItem[]) => setItinerary(items);
   const savedDurationDays = initialDurationDays(trip);
   const [packageDuration, setPackageDuration] = useState(
     `${savedDurationDays} Days / ${savedDurationDays - 1} Night${savedDurationDays === 2 ? "" : "s"}`,
@@ -215,7 +203,7 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       basePrice: Number(form.seasonalPrices.find((season) => season.name === "Default")?.offerPrice || form.seasonalPrices.find((season) => season.name === "Default")?.price || form.basePrice),
       seasonalPrices: form.seasonalPrices,
       childPolicy,
-      priceBreakdown: { auto: priceAuto, ownCost: priceAuto ? ownCost : 0, hotelCost: costs.hotelCost, activityCost: costs.activityCost },
+      addonActivities,
       durationDays: Number(durationMatch[1]),
       totalSeats,
       availableSeats,
@@ -253,7 +241,7 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
 
     try {
       const res = await fetch(
-        editing ? `/api/packages/${trip!._id}` : "/api/packages",
+        editing ? `/api/packages/${editingTrip!._id}` : "/api/packages",
         {
           method: editing ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
@@ -314,7 +302,6 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
               {TRIP_STATUSES.map((s) => <option key={s} value={s}>{s === "soldout" ? "Sold out" : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
             </Select>
           </div>
-            <PriceBreakdownEditor auto={priceAuto} ownCost={ownCost} hotelCost={costs.hotelCost} activityCost={costs.activityCost} onAuto={(auto) => { setPriceAuto(auto); syncDefaultPrice(itinerary, ownCost, auto); }} onOwnCost={(value) => { setOwnCost(value); syncDefaultPrice(itinerary, value, priceAuto); }} />
             <SeasonPriceEditor seasons={form.seasonalPrices} onChange={(seasonalPrices) => set("seasonalPrices", seasonalPrices)} />
             <ChildPolicyEditor value={childPolicy} onChange={setChildPolicy} />
           <div>
@@ -454,9 +441,10 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       </Card>
 
       <Card>
-        <CardContent className="p-6"><PackageAddonsEditor value={addons} onChange={setAddons} /></CardContent>
+        <CardContent className="space-y-6 p-6"><PackageAddonsEditor value={addons} onChange={setAddons} /><AddonActivitiesEditor value={addonActivities} onChange={setAddonActivities} activities={activities} country={form.country} days={Math.max(1, itinerary.length)} /></CardContent>
       </Card>
 
+            <PricePreview seasonalPrices={form.seasonalPrices} basePrice={form.basePrice} itinerary={itinerary} hotels={hotels} activities={activities} startDate={fixedDeparture ? form.startDate : ""} />
       <div className="flex justify-end gap-3">
         <Button type="button" variant="outline" onClick={() => router.back()}>
           Cancel

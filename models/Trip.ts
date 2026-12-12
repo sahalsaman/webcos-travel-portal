@@ -38,6 +38,10 @@ const ItinerarySchema = new Schema(
         room_id: { type: Schema.Types.ObjectId, default: null },
         roomName: { type: String, default: "", trim: true },
         cost: { type: Number, default: 0, min: 0 },
+        // Per-room packages: the room rate per night for the agency's chosen room
+        // (lib/package-hotels.ts), and the occupancy of a temporary hotel's room.
+        roomRate: { type: Number, default: 0, min: 0 },
+        capacity: { type: Number, default: 2, min: 1 },
         extraPrice: { type: Number, default: 0 },
         priceBasis: { type: String, enum: PRICE_BASES, default: "person" },
         _id: false,
@@ -92,6 +96,11 @@ const TripSchema = new Schema(
       infantPrice: { type: Number, default: null, min: 0 },
       priceUnit: { type: String, enum: ["amount", "percent"], default: "amount" },
     },
+    // "per_room": travellers pick the number of rooms and the hotel is charged
+    // per room per night; hotelShare = the twin-sharing hotel cost per person
+    // already inside the advertised adult price (set by the server on save).
+    hotelPricing: { type: String, enum: ["per_person", "per_room"], default: "per_person" },
+    hotelShare: { type: Number, default: 0, min: 0 },
     // How the adult price was built: agency's own costs & margin + included hotels + activities.
     priceBreakdown: {
       auto: { type: Boolean, default: false },
@@ -113,6 +122,8 @@ const TripSchema = new Schema(
       default: [],
     },
     pickupAirport: { type: String, default: "", uppercase: true, trim: true },
+    // Optional activities the traveller can add while booking (season price + child rules of the activity, on trip day `day`).
+    addonActivities: { type: [{ activity_id: { type: Schema.Types.ObjectId, ref: "Activity", required: true }, day: { type: Number, default: 1, min: 1 } }], default: [] },
     category: { type: String, enum: TRIP_CATEGORIES, default: "Holiday Package", index: true },
     packageType: { type: String, enum: PACKAGE_TYPES, default: "Standard", index: true },
     climate: { type: String, enum: ["", ...CLIMATE_OPTIONS], default: "" },

@@ -1,27 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, Sparkles } from "lucide-react";
+import { Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { Input } from "@/components/input";
 import { Label } from "@/components/label";
 import { Select } from "@/components/select";
 import { CurrencyCode } from "@/components/currency-code";
 import { ALL_FREE, FREE_COUNT_OPTIONS, freeCountLabel } from "@/lib/child-pricing";
-import type { ActivityDTO, ChildPolicyDTO, ItineraryItem } from "@/types";
+import type { ActivityDTO, ChildPolicyDTO, InventoryAssetDTO, ItineraryItem } from "@/types";
+import { Button } from "@/components/button";
+import { packageAdultPrice, packageFromPrice, type PackageStayDay } from "@/lib/package-pricing";
 
 export const DEFAULT_CHILD_POLICY: Required<ChildPolicyDTO> = { freeChildren: 0, freeInfants: 0, childWithBedPrice: null, childWithoutBedPrice: null, infantPrice: null, priceUnit: "amount" };
-
-/** Cost per person included in the package: each day's default hotel + every activity. */
-export function includedCosts(itinerary: ItineraryItem[]) {
-  let hotelCost = 0, activityCost = 0;
-  for (const day of itinerary) {
-    const options = day.hotels ?? [];
-    const chosen = options.find((option) => option.isDefault) ?? options[0];
-    hotelCost += Math.max(0, Number(chosen?.cost) || 0);
-    for (const activity of day.activity ?? []) activityCost += Math.max(0, Number(activity.price) || 0);
-  }
-  return { hotelCost, activityCost };
-}
 
 const money = (value: number) => `₹${Math.round(value).toLocaleString("en-IN")}`;
 
@@ -49,24 +39,6 @@ export function ChildPolicyEditor({ value, onChange }: { value: ChildPolicyDTO; 
         {!allChildrenFree ? <>{priceField("childWithBedPrice", "Child with bed")}{priceField("childWithoutBedPrice", "Child without bed")}</> : null}
         {!allInfantsFree ? priceField("infantPrice", "Infant") : null}
       </div>
-    </section>
-  );
-}
-
-/** Adult price = agency's own costs & margin + included hotels + activities (per person). */
-export function PriceBreakdownEditor({ auto, ownCost, hotelCost, activityCost, onAuto, onOwnCost }: { auto: boolean; ownCost: number; hotelCost: number; activityCost: number; onAuto: (auto: boolean) => void; onOwnCost: (value: number) => void }) {
-  const total = ownCost + hotelCost + activityCost;
-  return (
-    <section className="sm:col-span-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
-      <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-4 accent-[var(--primary)]" checked={auto} onChange={(event) => onAuto(event.target.checked)} /><span><span className="font-semibold">Build the price from hotels &amp; activities</span><span className="block text-xs text-muted-foreground">The default hotel of each day and every activity in the itinerary are added to the Default season price automatically.</span></span></label>
-      {auto ? (
-        <div className="mt-4 grid items-end gap-3 sm:grid-cols-4">
-          <div><Label className="mb-1.5 block">Your costs &amp; margin (<CurrencyCode />)</Label><Input type="number" min={0} value={ownCost} onChange={(event) => onOwnCost(Math.max(0, Number(event.target.value) || 0))} /><p className="mt-1 text-xs text-muted-foreground">Transport, guide, meals, markup…</p></div>
-          <div className="rounded-lg border bg-background p-3"><p className="text-xs text-muted-foreground">Hotels (per person)</p><p className="font-semibold">{money(hotelCost)}</p></div>
-          <div className="rounded-lg border bg-background p-3"><p className="text-xs text-muted-foreground">Activities (per person)</p><p className="font-semibold">{money(activityCost)}</p></div>
-          <div className="rounded-lg border border-primary/30 bg-background p-3"><p className="text-xs text-muted-foreground">Adult price</p><p className="text-lg font-extrabold text-primary">{money(total)}</p></div>
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -99,3 +71,47 @@ export function ActivityPicker({ activities, country, onPick, onClose }: { activ
 }
 
 export const ActivityIcon = Sparkles;
+
+/** Optional activities travellers can add while booking (season price + the activity's child rules, on the chosen trip day). */
+export function AddonActivitiesEditor({ value, onChange, activities, country, days }: { value: Array<{ activity_id: string; day: number }>; onChange: (value: Array<{ activity_id: string; day: number }>) => void; activities: ActivityDTO[]; country: string; days: number }) {
+  const [picking, setPicking] = useState(false);
+  const byId = new Map(activities.map((activity) => [activity._id, activity]));
+  const available = activities.filter((activity) => !value.some((item) => item.activity_id === activity._id));
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><Label className="text-base">Add-on activities</Label><p className="mt-1 text-xs text-muted-foreground">Extra activities in this destination that travellers can add while booking. They pay the activity&apos;s season price for that day, with its child and infant rules.</p></div>
+        <Button type="button" variant="outline" size="sm" onClick={() => setPicking(!picking)}><Plus /> Select add-on activities</Button>
+      </div>
+      {picking ? <ActivityPicker activities={available} country={country} onClose={() => setPicking(false)} onPick={(activity) => { onChange([...value, { activity_id: activity._id, day: 1 }]); setPicking(false); }} /> : null}
+      {value.length ? <ul className="divide-y rounded-xl border">
+        {value.map((item, index) => {
+          const activity = byId.get(item.activity_id);
+          return <li key={item.activity_id} className="flex flex-wrap items-center gap-3 p-3">
+            <span className="min-w-0 flex-1"><b className="block truncate text-sm">{activity?.title ?? "Activity not found"}</b><span className="text-xs text-muted-foreground">{activity ? `${activity.destination} · from ${money(activity.basePrice)} / person` : "It may have been deleted; remove it."}</span></span>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">On day<Input type="number" min={1} max={days} value={item.day} onChange={(event) => onChange(value.map((entry, i) => i === index ? { ...entry, day: Math.min(days, Math.max(1, Number(event.target.value) || 1)) } : entry))} className="h-9 w-20" /></label>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${activity?.title ?? "activity"}`} onClick={() => onChange(value.filter((_, i) => i !== index))}><Trash2 className="size-4 text-destructive" /></Button>
+          </li>;
+        })}
+      </ul> : null}
+    </section>
+  );
+}
+
+/** What the website shows today for one adult: package price + default hotels (twin sharing) + included activities, by season. */
+export function PricePreview({ seasonalPrices, basePrice, itinerary, hotels, activities, startDate }: { seasonalPrices: Array<{ name: string; startDate?: string; endDate?: string; price: number; offerPrice?: number }>; basePrice: number; itinerary: ItineraryItem[]; hotels: InventoryAssetDTO[]; activities: ActivityDTO[]; startDate: string }) {
+  const hotelById = new Map(hotels.map((hotel) => [hotel._id, hotel]));
+  const activityById = new Map(activities.map((activity) => [activity._id, activity]));
+  const ref = (value: unknown) => typeof value === "string" ? value : value && typeof value === "object" && "_id" in value ? String((value as { _id: unknown })._id) : "";
+  // Same shape the server prices: hotel and activity references replaced by their records.
+  const days = itinerary.map((day) => ({ ...day, hotels: (day.hotels ?? []).map((option) => ({ ...option, hotel_id: hotelById.get(ref(option.hotel_id)) ?? option.hotel_id })), activity: (day.activity ?? []).map((item) => ({ ...item, activity_id: activityById.get(ref(item.activity_id)) ?? item.activity_id })) })) as unknown as PackageStayDay[];
+  const date = startDate || new Date().toISOString().slice(0, 10);
+  const own = packageAdultPrice({ basePrice, seasonalPrices }, date);
+  const total = packageFromPrice({ itinerary: days }, date, own);
+  return (
+    <div className="sm:col-span-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
+      <p className="font-semibold">Website price on {new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${date}T12:00:00`))}: <span className="text-lg font-extrabold text-primary">{money(total)}</span> <span className="font-normal text-muted-foreground">per adult</span></p>
+      <p className="mt-1 text-xs text-muted-foreground">{money(own)} package + {money(total - own)} default hotels (twin sharing) and included activities, at their season prices. Travellers pay the hotels per room, for the rooms and hotels they choose.</p>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import "@/models"; // ensure all schemas are registered
 import Trip from "@/models/Trip";
 import Hotel from "@/models/Hotel";
 import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
+import { packageAdultPrice, packageFromPrice } from "@/lib/package-pricing";
 import Vehicle from "@/models/Vehicle";
 import Destination from "@/models/Destination";
 import OfferCard from "@/models/OfferCard";
@@ -34,9 +35,22 @@ export function isIndiaCountry(code?: string) {
   return (code ?? "IN").toUpperCase() === "IN";
 }
 
+/**
+ * Public price of a package: basePrice = what one adult pays in a twin-sharing room
+ * (package season price + default hotels + included activities, by season);
+ * packagePrice = the package's own season price (the booking box adds the rest).
+ * Reference date: a fixed departure's start date, otherwise today.
+ */
+/** Activities show today's season price (the booking card re-prices by the chosen date). */
+function applySeasonalActivityPrice(activity: ActivityDTO): ActivityDTO {
+  const season = activeSeasonPrice(activity.seasonalPrices);
+  return season ? { ...activity, basePrice: season.displayPrice, childPrice: Number(season.childPrice ?? activity.childPrice ?? 0) } : activity;
+}
+
 function applySeasonalTripPrice(trip: TripDTO): TripDTO {
-  const season = activeSeasonPrice(trip.seasonalPrices as SeasonalPrice[] | undefined);
-  return season ? { ...trip, basePrice: season.displayPrice } : trip;
+  const date = (trip.holidayPackage === false && trip.startDate ? new Date(trip.startDate) : new Date()).toISOString().slice(0, 10);
+  const own = packageAdultPrice(trip as never, date);
+  return { ...trip, basePrice: packageFromPrice(trip as never, date, own), packagePrice: own };
 }
 
 export async function getActivityTypes() {
@@ -54,14 +68,14 @@ export async function getActivities(filters: { q?: string; type?: string; season
     if (filters.seasonal) query.seasonal = true;
     if (filters.bestSelling) query.bestSelling = true;
     const items = await (await tenantModel(Activity)).find(query).sort({ featured: -1, bestSelling: -1, createdAt: -1 }).limit(filters.limit ?? 60).populate({ path: "type", model: "ActivityType", select: "name slug" }).lean();
-    return serialize(items) as ActivityDTO[];
+    return (serialize(items) as ActivityDTO[]).map(applySeasonalActivityPrice);
   }, [] as ActivityDTO[]);
 }
 
 export async function getActivityBySlug(slug: string) {
   return safe(async () => {
     const activity = await (await tenantModel(Activity)).findOne({ slug, status: "active" }).populate({ path: "type", model: "ActivityType", select: "name slug" }).lean();
-    return activity ? serialize(activity) as ActivityDTO : null;
+    return activity ? applySeasonalActivityPrice(serialize(activity) as ActivityDTO) : null;
   }, null as ActivityDTO | null);
 }
 
@@ -256,7 +270,7 @@ export async function getTrips(filters: TripFilters = {}) {
       };
 
       const [items, total] = await Promise.all([
-        (await tenantModel(Trip)).find(query)
+        withPackagePricing((await tenantModel(Trip)).find(query), await packagePricingModels())
           .sort(sortMap[sort])
           .skip((page - 1) * pageSize)
           .limit(pageSize)
@@ -280,13 +294,13 @@ const getCachedFeaturedTrips = (async (limit: number) => {
   return safe(async () => {
     await syncFixedDepartureStatuses();
     const publicStatuses = { $in: ["active", "started", "soldout"] };
-    const items = await (await tenantModel(Trip)).find({ status: publicStatuses, featured: true })
+    const items = await withPackagePricing((await tenantModel(Trip)).find({ status: publicStatuses, featured: true }), await packagePricingModels())
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean();
     // Fall back to newest active trips if nothing is flagged featured.
     if (items.length === 0) {
-      const recent = await (await tenantModel(Trip)).find({ status: publicStatuses })
+      const recent = await withPackagePricing((await tenantModel(Trip)).find({ status: publicStatuses }), await packagePricingModels())
         .sort({ createdAt: -1 })
         .limit(limit)
         .lean();
@@ -303,7 +317,7 @@ export async function getFeaturedTrips(limit = 6) {
 export async function getTripsByCategory(category: string, limit = 4) {
   return safe(async () => {
     await syncFixedDepartureStatuses();
-    const items = await (await tenantModel(Trip)).find({ status: { $in: ["active", "started", "soldout"] }, category })
+    const items = await withPackagePricing((await tenantModel(Trip)).find({ status: { $in: ["active", "started", "soldout"] }, category }), await packagePricingModels())
       .sort({ startDate: 1 })
       .limit(limit)
       .lean();
@@ -326,12 +340,29 @@ export async function getDirectBookingHotels() {
   }, []);
 }
 
+/** Hotel fields a package page needs: details, and room categories for per-room pricing (no agent prices). */
+const PACKAGE_HOTEL_FIELDS = "name image description facilities rooms._id rooms.name rooms.category rooms.price rooms.capacity rooms.freeChildren rooms.seasonalPrices rooms.amenities";
+/** Activity fields a package needs: card details, season prices and child rules (agent prices are stripped by the storefront). */
+const PACKAGE_ACTIVITY_FIELDS = "title slug images shortDescription destination duration basePrice childPrice freeChildren freeInfants infantPrice seasonalPrices";
+/** Hotels (rooms + season rates) and activities of a package, for its full price. */
+async function packagePricingModels() {
+  const [hotel, activity] = await Promise.all([tenantModel(Hotel), tenantModel(Activity)]);
+  return { hotel, activity };
+}
+/** Adds the populates (synchronously — a Mongoose query must not be awaited before it is complete). */
+function withPackagePricing<Q>(query: Q, models: Awaited<ReturnType<typeof packagePricingModels>>): Q {
+  type Populatable = { populate: (options: Record<string, unknown>) => Populatable };
+  return (query as unknown as Populatable)
+    .populate({ path: "itinerary.hotels.hotel_id", model: models.hotel, select: PACKAGE_HOTEL_FIELDS, strictPopulate: false })
+    .populate({ path: "itinerary.activity.activity_id", model: models.activity, select: PACKAGE_ACTIVITY_FIELDS, strictPopulate: false })
+    .populate({ path: "addonActivities.activity_id", model: models.activity, select: PACKAGE_ACTIVITY_FIELDS, strictPopulate: false }) as unknown as Q;
+}
+
 export async function getTripBySlug(slug: string) {
   return safe(async () => {
     await syncFixedDepartureStatuses();
     const [TripModel, HotelModel, VehicleModel] = await Promise.all([tenantModel(Trip), tenantModel(Hotel), tenantModel(Vehicle)]);
-    const trip = await TripModel.findOne({ slug, status: { $in: ["active", "started", "soldout"] } })
-      .populate({ path: "itinerary.hotels.hotel_id", model: HotelModel, select: "name image description facilities", strictPopulate: false })
+    const trip = await withPackagePricing(TripModel.findOne({ slug, status: { $in: ["active", "started", "soldout"] } }), await packagePricingModels())
       .populate({ path: "itinerary.transports.vehicle_id", model: VehicleModel, select: "name image description facilities", strictPopulate: false })
       .lean();
     if (!trip) return null;
@@ -390,7 +421,11 @@ export async function getWhiteLabelTrip(partnerSlug: string, tripSlug: string) {
       tripSlug,
       active: true,
     })
-      .populate({ path: "trip", model: "Trip", match: { status: { $in: ["active", "started", "soldout"] } } })
+      .populate({ path: "trip", model: "Trip", match: { status: { $in: ["active", "started", "soldout"] } }, populate: await (async () => { const models = await packagePricingModels(); return [
+        { path: "itinerary.hotels.hotel_id", model: models.hotel, select: PACKAGE_HOTEL_FIELDS, strictPopulate: false },
+        { path: "itinerary.activity.activity_id", model: models.activity, select: PACKAGE_ACTIVITY_FIELDS, strictPopulate: false },
+        { path: "addonActivities.activity_id", model: models.activity, select: PACKAGE_ACTIVITY_FIELDS, strictPopulate: false },
+      ]; })() })
       .populate({
         path: "partner",
         model: "Partner",
@@ -399,14 +434,11 @@ export async function getWhiteLabelTrip(partnerSlug: string, tripSlug: string) {
       .lean<{ trip: unknown; partner: unknown; commission: number; sellingPrice: number; active: boolean }>();
 
     if (!pt || !pt.partner || !pt.trip) return null;
-    return serialize(pt) as unknown as {
-      _id: string;
-      trip: TripDTO;
-      partner: PartnerDTO;
-      commission: number;
-      sellingPrice: number;
-      active: boolean;
-    };
+    const link = serialize(pt) as unknown as { _id: string; trip: TripDTO; partner: PartnerDTO; commission: number; sellingPrice: number; active: boolean };
+    // Today's season: the partner sells the package's own price + commission; hotels and activities are added at cost.
+    const trip = applySeasonalTripPrice(link.trip);
+    const commission = Number(link.commission) || 0;
+    return { ...link, trip, sellingPrice: Number(trip.packagePrice ?? link.trip.basePrice) + commission, fromPrice: trip.basePrice + commission };
   }, null);
 }
 
@@ -424,7 +456,7 @@ export async function getPartnerStorefront(partnerSlug: string) {
       active: true,
     })
       .sort({ createdAt: -1 })
-      .populate({ path: "trip", model: "Trip", match: { status: { $in: ["active", "started", "soldout"] } } })
+      .populate({ path: "trip", model: "Trip", match: { status: { $in: ["active", "started", "soldout"] } }, populate: { path: "itinerary.hotels.hotel_id", model: await tenantModel(Hotel), select: PACKAGE_HOTEL_FIELDS, strictPopulate: false } })
       .lean();
 
     return {

@@ -6,7 +6,7 @@ import { shortId } from "@/lib/utils";
 import Activity from "@/models/Activity";
 import ActivityBooking from "@/models/ActivityBooking";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
-import { activityChildPolicy, paxPricing } from "@/lib/child-pricing";
+import { activityCharge } from "@/lib/package-pricing";
 
 export async function POST(request: Request) {
   try {
@@ -17,7 +17,8 @@ export async function POST(request: Request) {
     if (!activity) return fail("This activity is not available", 404);
     const totalParticipants = data.adults + data.children + data.infants;
     // Free children / infants and their prices come from the activity, never from the browser.
-    const pricing = paxPricing(activity.basePrice, activityChildPolicy(activity), { adults: data.adults, childrenWithoutBed: data.children, infants: data.infants });
+    // Season of the activity date; free children / infants and prices come from the activity, never the browser.
+    const pricing = activityCharge(activity as never, String(data.activityDate).slice(0, 10), { adults: data.adults, childrenWithoutBed: data.children, infants: data.infants });
     const bookingNumber = shortId("ACT-");
     const booking = await (await tenantModel(ActivityBooking)).create({
       ...data,
@@ -25,8 +26,8 @@ export async function POST(request: Request) {
       traveler: user?.role === "tenant_traveler" ? user.id : null,
       activityDate: new Date(`${data.activityDate}T00:00:00.000Z`),
       totalParticipants,
-      unitPrice: activity.basePrice,
-      totalAmount: pricing.total,
+      unitPrice: pricing.adultPrice,
+      totalAmount: pricing.amount,
       priceLines: pricing.lines,
       bookingNumber,
     });

@@ -32,7 +32,7 @@ import {
 } from "@/lib/constants";
 
 // Hotel options per itinerary day (default + priced alternatives).
-const hotelOptionPricing = { isDefault: z.boolean().default(false), extraPrice: z.number().default(0), priceBasis: z.enum(PRICE_BASES).default("person"), room_id: z.string().trim().optional().or(z.literal("")).nullable().transform((value) => value || null), roomName: z.string().trim().default(""), cost: z.number().nonnegative().default(0) };
+const hotelOptionPricing = { isDefault: z.boolean().default(false), extraPrice: z.number().default(0), priceBasis: z.enum(PRICE_BASES).default("person"), room_id: z.string().trim().optional().or(z.literal("")).nullable().transform((value) => value || null), roomName: z.string().trim().default(""), cost: z.number().nonnegative().default(0), roomRate: z.number().nonnegative().default(0), capacity: z.number().int().min(1).max(12).default(2) };
 
 /** Children / infants: free counts (99 = all) and prices (null = same as adult; percent = % of the adult price). */
 const optionalPrice = z.number().nonnegative().nullable().default(null);
@@ -162,6 +162,7 @@ const tripBaseSchema = z.object({
     price: z.number().min(0),
     priceBasis: z.enum(PRICE_BASES).default("person"),
   })).max(30).default([]),
+  addonActivities: z.array(z.object({ activity_id: z.string().regex(/^[a-f\d]{24}$/i), day: z.number().int().min(1).max(60).default(1) })).max(30).default([]),
   pickupMapUrl: z.string().trim().max(500).refine((value) => !value || /^https?:\/\//i.test(value), "Enter a valid map link (https://…)").default(""),
   pickupAirport: z.string().trim().toUpperCase().refine((value) => !value || /^[A-Z]{3}$/.test(value), "Choose an airport from the list").default(""),
   category: z.enum(TRIP_CATEGORIES).default("Holiday Package"),
@@ -215,6 +216,7 @@ export const activitySchema = z.object({
   freeInfants: z.number().int().min(0).max(99).default(0),
   infantPrice: z.number().nonnegative().nullable().default(null),
   originalPrice: z.number().nonnegative().default(0),
+  seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), childPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).max(24).default([]),
   duration: z.string().default(""),
   highlights: z.array(z.string()).default([]),
   inclusions: z.array(z.string()).default([]),
@@ -543,7 +545,11 @@ export const bookingSchema = z.object({
   // "Do you want flights?" answer, and the held flight itinerary to pay with the package.
   wantsFlight: z.boolean().default(false),
   // Traveller's hotel choice per itinerary day (index into that day's hotel options) and chosen add-ons (ids).
-  hotelChoices: z.array(z.object({ day: z.number().int().positive(), option: z.number().int().min(0) })).max(60).default([]),
+  hotelChoices: z.array(z.object({ day: z.number().int().positive(), option: z.number().int().min(0), roomId: z.string().trim().max(40).optional() })).max(60).default([]),
+  // Per-room packages: rooms for the whole stay (lib/package-pricing.ts). Omitted = the fewest that fit.
+  rooms: z.number().int().min(1).max(20).optional(),
+  // Package add-on activities the traveller ticked (priced on the server).
+  addonActivityIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(30).default([]),
   addonIds: z.array(z.string().trim().min(1)).max(30).default([]),
   flight: z.object({ transactionId: z.number().int().positive(), tui: z.string().trim().min(10).max(300) }).optional(),
 });

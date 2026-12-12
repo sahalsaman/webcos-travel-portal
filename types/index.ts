@@ -75,6 +75,10 @@ export interface ItineraryHotel {
   roomName?: string;
   /** Cost per person for this night (room rate ÷ 2); the default option's cost is added to the package price. */
   cost?: number;
+  /** Room rate per night (per-room packages). */
+  roomRate?: number;
+  /** Guests one room sleeps (temporary hotels). */
+  capacity?: number;
 }
 
 export interface PackageAddon { _id?: string; name: string; image: string; description: string; price: number; priceBasis: string }
@@ -126,6 +130,9 @@ export interface TripDTO {
   fixedPrice?: boolean;
   childPolicy?: ChildPolicyDTO;
   priceBreakdown?: PriceBreakdownDTO;
+  addonActivities?: Array<{ activity_id: string | ActivityDTO; day?: number }>;
+  /** Storefront only: the package's own season price (basePrice there = full price for one adult). */
+  packagePrice?: number;
   basePrice: number;
   seasonalPrices?: Array<{ name: string; climate?: Climate | ""; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number }>;
   durationDays?: number;
@@ -192,6 +199,7 @@ export interface ActivityDTO {
   freeInfants?: number;
   infantPrice?: number | null;
   originalPrice: number;
+  seasonalPrices?: Array<{ name: string; startDate?: string; endDate?: string; price: number; offerPrice?: number; childPrice?: number; agentPrice?: number }>;
   duration: string;
   highlights: string[];
   inclusions: string[];

@@ -53,6 +53,12 @@ const BookingSchema = new Schema(
     hotelSelections: { type: Schema.Types.Mixed, default: [] },
     addons: { type: Schema.Types.Mixed, default: [] },
     extrasAmount: { type: Number, default: 0 },
+    // Per-room packages: rooms booked and each night's hotel, room category and charges (inside totalAmount).
+    // Included and add-on activities ([{ id, day, date, name, adultPrice, lines, amount, included }]); activityAmount is their sum.
+    activityCharges: { type: Schema.Types.Mixed, default: [] },
+    rooms: { type: Number, default: 0 },
+    stayNights: { type: Schema.Types.Mixed, default: [] },
+    stayAmount: { type: Number, default: 0 },
     // Package price per traveller type (adults, children, infants; free ones) — lib/child-pricing.ts.
     packageAmount: { type: Number, default: 0 },
     priceLines: { type: [{ type: { type: String }, label: String, count: Number, free: Number, unitPrice: Number, amount: Number, _id: false }], default: [] },
