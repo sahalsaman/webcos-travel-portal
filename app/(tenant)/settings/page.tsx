@@ -92,7 +92,7 @@ export default async function TenantSettingsPage({
       ) : null}
 
 
-      {activeSection === "integrations" && isTenantOwner ? <IntegrationSettingsForm webhookUrl={new URL("/api/payments/razorpay/webhook", process.env.NEXT_PUBLIC_APP_URL || business?.siteUrl || "http://localhost:3001").toString()} credentials={integrations.map((credential) => ({ ...credential, name: credential.name ?? "", apikey: "", secretKey: "", url: credential.url ?? "", webhookSecret: "", signatureKey: "", alertEmail: credential.alertEmail ?? "" }))} /> : null}
+      {activeSection === "integrations" && isTenantOwner ? <IntegrationSettingsForm webhookUrl={new URL("/api/payments/razorpay/webhook", process.env.NEXT_PUBLIC_APP_URL || business?.siteUrl || "http://localhost:3001").toString()} credentials={integrations.map((credential) => ({ ...credential, name: credential.name ?? "", apikey: "", secretKey: "", url: credential.url ?? "", webhookSecret: "", signatureKey: "", alertEmail: credential.alertEmail ?? "", senderEmail: credential.senderEmail ?? "", hasApiKey: Boolean(credential.apikey) }))} /> : null}
       {activeSection === "integrations" && !isTenantOwner ? <Card><CardContent className="p-6 text-sm text-muted-foreground">Only the agency owner can view or change integration credentials.</CardContent></Card> : null}
 
       {activeSection === "billings" && isTenantOwner ? <BillingSettings /> : null}

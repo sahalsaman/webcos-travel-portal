@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRICE_BASES } from "@/lib/price-basis";
 import {
   CLIMATE_OPTIONS, TRIP_CATEGORIES, PACKAGE_TYPES,
   PACKAGE_SERVICES,
@@ -29,6 +30,26 @@ import {
   REPUTATION_STATUSES,
   ATTENDANCE_STATUSES, PERFORMANCE_STATUSES, LEAVE_TYPES, LEAVE_REQUEST_STATUSES, HR_TASK_PRIORITIES, HR_TASK_STATUSES,
 } from "@/lib/constants";
+
+// Hotel options per itinerary day (default + priced alternatives).
+const hotelOptionPricing = { isDefault: z.boolean().default(false), extraPrice: z.number().default(0), priceBasis: z.enum(PRICE_BASES).default("person"), room_id: z.string().trim().optional().or(z.literal("")).nullable().transform((value) => value || null), roomName: z.string().trim().default(""), cost: z.number().nonnegative().default(0) };
+
+/** Children / infants: free counts (99 = all) and prices (null = same as adult; percent = % of the adult price). */
+const optionalPrice = z.number().nonnegative().nullable().default(null);
+export const childPolicySchema = z.object({
+  freeChildren: z.number().int().min(0).max(99).default(0),
+  freeInfants: z.number().int().min(0).max(99).default(0),
+  childWithBedPrice: optionalPrice,
+  childWithoutBedPrice: optionalPrice,
+  infantPrice: optionalPrice,
+  priceUnit: z.enum(["amount", "percent"]).default("amount"),
+}).superRefine((policy, ctx) => {
+  if (policy.priceUnit !== "percent") return;
+  for (const key of ["childWithBedPrice", "childWithoutBedPrice", "infantPrice"] as const) {
+    if ((policy[key] ?? 0) > 100) ctx.addIssue({ code: "custom", path: [key], message: "A percentage cannot be more than 100" });
+  }
+});
+
 
 const phone = z
   .string()
@@ -105,12 +126,14 @@ const tripBaseSchema = z.object({
           z.object({ title: z.string().trim().min(1), description: z.string().default("") }),
         ])).default([]),
         hotels: z.array(z.union([
-          z.object({ hotel_id: z.string().trim().min(1) }),
-          z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default(""), temporary: z.boolean().default(true) }),
-        ])).default([]),
+          z.object({ hotel_id: z.string().trim().min(1), ...hotelOptionPricing }),
+          z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default(""), temporary: z.boolean().default(true), ...hotelOptionPricing }),
+        ])).default([])
+          // Exactly one default per day: the one ticked, else the first. The default is included, so it costs nothing extra.
+          .transform((hotels) => { const chosen = Math.max(0, hotels.findIndex((hotel) => hotel.isDefault)); return hotels.map((hotel, index) => ({ ...hotel, isDefault: index === chosen, extraPrice: index === chosen ? 0 : hotel.extraPrice })); }),
         meals: z.array(z.enum(["breakfast", "lunch", "dinner"])).default([]),
         sightseeing: z.array(z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default("") })).default([]),
-        activity: z.array(z.object({ name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default("") })).default([]),
+        activity: z.array(z.object({ activity_id: z.string().trim().optional().or(z.literal("")).transform((value) => value || null), name: z.string().trim().min(1), description: z.string().default(""), image: z.string().default(""), price: z.number().nonnegative().default(0) })).default([]),
       }),
     )
     .default([]),
@@ -123,13 +146,24 @@ const tripBaseSchema = z.object({
   basePrice: z.number().nonnegative(),
   seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), climate: z.enum(CLIMATE_OPTIONS).or(z.literal("")).default(""), startDate: z.string().default(""), endDate: z.string().default(""), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]),
   fixedPrice: z.boolean().default(false),
+  childPolicy: childPolicySchema.default({ freeChildren: 0, freeInfants: 0, childWithBedPrice: null, childWithoutBedPrice: null, infantPrice: null, priceUnit: "amount" }),
+  priceBreakdown: z.object({ auto: z.boolean().default(false), ownCost: z.number().nonnegative().default(0), hotelCost: z.number().nonnegative().default(0), activityCost: z.number().nonnegative().default(0) }).default({ auto: false, ownCost: 0, hotelCost: 0, activityCost: 0 }),
   durationDays: z.number().int().positive().default(1),
   totalSeats: z.number().int().nonnegative().default(0),
   availableSeats: z.number().int().nonnegative().default(0),
   startDate: z.string(),
   endDate: z.string(),
   pickupLocation: z.string().default(""),
-  departureCities: z.array(z.string().trim().min(2)).default([]),
+  addons: z.array(z.object({
+    _id: z.string().trim().optional(),
+    name: z.string().trim().min(1, "Add-on name is required").max(80),
+    image: z.string().trim().default(""),
+    description: z.string().trim().max(500).default(""),
+    price: z.number().min(0),
+    priceBasis: z.enum(PRICE_BASES).default("person"),
+  })).max(30).default([]),
+  pickupMapUrl: z.string().trim().max(500).refine((value) => !value || /^https?:\/\//i.test(value), "Enter a valid map link (https://…)").default(""),
+  pickupAirport: z.string().trim().toUpperCase().refine((value) => !value || /^[A-Z]{3}$/.test(value), "Choose an airport from the list").default(""),
   category: z.enum(TRIP_CATEGORIES).default("Holiday Package"),
   packageType: z.enum(PACKAGE_TYPES).default("Standard"),
   climate: z.enum(CLIMATE_OPTIONS).or(z.literal("")).default(""),
@@ -177,6 +211,9 @@ export const activitySchema = z.object({
   images: z.array(z.string()).default([]),
   basePrice: z.number().nonnegative(),
   childPrice: z.number().nonnegative().default(0),
+  freeChildren: z.number().int().min(0).max(99).default(0),
+  freeInfants: z.number().int().min(0).max(99).default(0),
+  infantPrice: z.number().nonnegative().nullable().default(null),
   originalPrice: z.number().nonnegative().default(0),
   duration: z.string().default(""),
   highlights: z.array(z.string()).default([]),
@@ -199,6 +236,7 @@ export const activityBookingSchema = z.object({
   timeSlot: z.string().default(""),
   adults: z.number().int().nonnegative().default(1),
   children: z.number().int().nonnegative().default(0),
+  infants: z.number().int().nonnegative().default(0),
   notes: z.string().default(""),
 }).refine((data) => data.adults + data.children > 0, { path: ["adults"], message: "Add at least one guest" });
 
@@ -327,11 +365,13 @@ export const inventoryAssetSchema = z.object({
   taxPercentage: z.number().min(0).max(100).default(0),
   facilities: z.array(z.string().trim().min(1)).default([]),
   rooms: z.array(z.object({
+    // Keep each room's id across edits: reservations and package itineraries point at it.
+    _id: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     name: z.string().trim().default(""), description: z.string().trim().default(""), category: z.string().trim().min(1),
     roomType: z.string().trim().default(""), bedType: z.string().trim().default(""), viewType: z.string().trim().default(""),
     capacity: z.number().int().positive().default(1), numberOfRooms: z.number().int().nonnegative().default(1),
     availableRooms: z.number().int().nonnegative().default(1), occupiedRooms: z.number().int().nonnegative().default(0), reservedRooms: z.number().int().nonnegative().default(0), maintenanceRooms: z.number().int().nonnegative().default(0),
-    price: z.number().nonnegative(), seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), mealPlan: z.string().trim().default(""), adultPrice: z.number().nonnegative().optional(), childPrice: z.number().nonnegative().default(0), extraAdultPrice: z.number().nonnegative().default(0), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
+    price: z.number().nonnegative(), freeChildren: z.number().int().min(0).max(4).default(0), seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), mealPlan: z.string().trim().default(""), adultPrice: z.number().nonnegative().optional(), childPrice: z.number().nonnegative().default(0), extraAdultPrice: z.number().nonnegative().default(0), extraBedPrice: z.number().nonnegative().default(0), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
   })).default([]),
   additianalInclude: z.array(z.object({ name: z.string().trim().min(1), description: z.string().trim().default(""), price: z.number().nonnegative().default(0) })).default([]),
 }).superRefine((data, ctx) => { if (data.additionalTax && !data.taxLabel) ctx.addIssue({ code: "custom", path: ["taxLabel"], message: "Enter a tax label" }); });
@@ -422,7 +462,7 @@ export const visaSchema = z.object({
 }).refine((data) => Boolean(data.leadId || data.customerId), { path: ["customerId"], message: "Select a customer or lead" });
 
 export const ticketTrackingSchema = z.object({ leadId:z.string().trim().optional().or(z.literal("")), customerId:z.string().trim().optional().or(z.literal("")), ticketType:z.enum(TICKET_TYPES), provider:z.string().trim().min(2), referenceNumber:z.string().trim().default(""), origin:z.string().trim().min(2), destination:z.string().trim().min(2), departureAt:z.string().trim().min(1), arrivalAt:z.string().trim().optional().or(z.literal("")), travelers:z.number().int().positive().default(1), amount:z.number().nonnegative().default(0), status:z.enum(TICKET_STATUSES).default("requested"), assignedTo:z.string().trim().default(""), notes:z.string().trim().default("") }).refine((data)=>Boolean(data.leadId||data.customerId),{path:["customerId"],message:"Select a customer or lead"});
-export const hotelReservationSchema = z.object({ leadId:z.string().trim().optional().or(z.literal("")), customerId:z.string().trim().optional().or(z.literal("")), hotelId:z.string().trim().min(1), roomId:z.string().trim().min(1), hotelName:z.string().trim().min(2), destination:z.string().trim().min(2), confirmationNumber:z.string().trim().default(""), checkIn:z.string().trim().min(1), checkOut:z.string().trim().min(1), rooms:z.number().int().positive().default(1), guests:z.number().int().positive().default(1), roomType:z.string().trim().min(1), mealPlan:z.string().trim().default(""), amount:z.number().nonnegative().default(0), status:z.enum(HOTEL_RESERVATION_STATUSES).default("requested"), assignedTo:z.string().trim().default(""), notes:z.string().trim().default("") }).refine((data)=>Boolean(data.leadId||data.customerId),{path:["customerId"],message:"Select a customer or lead"}).refine((data)=>new Date(data.checkOut)>new Date(data.checkIn),{path:["checkOut"],message:"Check-out must be after check-in"});
+export const hotelReservationSchema = z.object({ leadId:z.string().trim().optional().or(z.literal("")), customerId:z.string().trim().optional().or(z.literal("")), hotelId:z.string().trim().min(1), roomId:z.string().trim().min(1), hotelName:z.string().trim().min(2), destination:z.string().trim().min(2), confirmationNumber:z.string().trim().default(""), checkIn:z.string().trim().min(1), checkOut:z.string().trim().min(1), rooms:z.number().int().positive().default(1), guests:z.number().int().positive().default(1), adults:z.number().int().min(0).optional(), children:z.number().int().min(0).default(0), infants:z.number().int().min(0).default(0), roomType:z.string().trim().min(1), mealPlan:z.string().trim().default(""), amount:z.number().nonnegative().default(0), status:z.enum(HOTEL_RESERVATION_STATUSES).default("requested"), assignedTo:z.string().trim().default(""), notes:z.string().trim().default("") }).refine((data)=>Boolean(data.leadId||data.customerId),{path:["customerId"],message:"Select a customer or lead"}).refine((data)=>new Date(data.checkOut)>new Date(data.checkIn),{path:["checkOut"],message:"Check-out must be after check-in"});
 
 export const expenseSchema = z.object({
   title: z.string().trim().min(2),
@@ -465,6 +505,8 @@ export const performanceReviewSchema=z.object({employeeId:z.string().min(1),peri
 export const leaveRequestSchema=z.object({employeeId:z.string().min(1),type:z.enum(LEAVE_TYPES),startDate:z.string().min(1),endDate:z.string().min(1),days:z.number().min(.5),status:z.enum(LEAVE_REQUEST_STATUSES),reason:z.string().trim().min(2),adminNotes:z.string().trim().default("")}).refine(x=>x.endDate>=x.startDate,{path:["endDate"],message:"End date cannot be before start date"});
 export const hrTaskSchema=z.object({employeeId:z.string().min(1),title:z.string().trim().min(2),description:z.string().trim().default(""),dueDate:z.string().min(1),priority:z.enum(HR_TASK_PRIORITIES),status:z.enum(HR_TASK_STATUSES),assignedBy:z.string().trim().default(""),completedAt:z.string().optional().or(z.literal(""))});
 
+const complianceAnswer = z.object({ hasDocument: z.boolean(), documents: z.array(z.object({ label: z.string().trim().min(1), fileId: z.string().trim().min(1), fileName: z.string().trim().min(1) })).default([]) });
+
 export const bookingSchema = z.object({
   tripId: z.string().min(1),
   partnerSlug: z.string().optional(),
@@ -479,6 +521,7 @@ export const bookingSchema = z.object({
     phone,
     travellers: z.number().int().positive(),
     departureCity: z.string().trim().default(""),
+    fromAirport: z.string().trim().toUpperCase().refine((value) => !value || /^[A-Z]{3}$/.test(value), "Choose your city / airport").default(""),
     adults: z.number().int().nonnegative().default(1),
     childrenWithBed: z.number().int().nonnegative().default(0),
     childrenWithoutBed: z.number().int().nonnegative().default(0),
@@ -486,9 +529,23 @@ export const bookingSchema = z.object({
     notes: z.string().optional(),
   }),
   travelCompliance: z.object({
-    visa: z.object({ hasDocument:z.boolean(), documents:z.array(z.object({ label:z.string().trim().min(1), fileId:z.string().trim().min(1), fileName:z.string().trim().min(1) })).default([]) }).optional(),
-    permit: z.object({ hasDocument:z.boolean(), documents:z.array(z.object({ label:z.string().trim().min(1), fileId:z.string().trim().min(1), fileName:z.string().trim().min(1) })).default([]) }).optional(),
+    visa: complianceAnswer.optional(),
+    permit: complianceAnswer.optional(),
   }).optional(),
+  // Visa / permit answer for each traveller (international packages).
+  travellerCompliance: z.array(z.object({
+    label: z.string().trim().min(1).max(40),
+    name: z.string().trim().max(80).optional(),
+    type: z.enum(["ADT", "CHD", "INF"]),
+    visa: complianceAnswer.optional(),
+    permit: complianceAnswer.optional(),
+  })).max(50).optional(),
+  // "Do you want flights?" answer, and the held flight itinerary to pay with the package.
+  wantsFlight: z.boolean().default(false),
+  // Traveller's hotel choice per itinerary day (index into that day's hotel options) and chosen add-ons (ids).
+  hotelChoices: z.array(z.object({ day: z.number().int().positive(), option: z.number().int().min(0) })).max(60).default([]),
+  addonIds: z.array(z.string().trim().min(1)).max(30).default([]),
+  flight: z.object({ transactionId: z.number().int().positive(), tui: z.string().trim().min(10).max(300) }).optional(),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -11,6 +11,7 @@ import Payment from "@/models/Payment";
 import Trip from "@/models/Trip";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { sendBookingWhatsApp } from "@/lib/wabis";
+import { queueEmail, sendPackageBookingEmail } from "@/lib/booking-emails";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -78,6 +79,8 @@ export async function POST(_request: Request, { params }: Ctx) {
     }, "lms");
     const packageTrip = await (await tenantModel(Trip)).findById(booking.trip).select("title").lean();
     await sendBookingWhatsApp({ phone: booking.travelerDetails.phone, travelerName: booking.travelerDetails.name, bookingNumber: booking.bookingNumber, tripTitle: packageTrip?.title ?? "your package", bookingStatus: "cancelled", travelStartDate: booking.travelStartDate });
+    const refundEmail = { ...booking.toObject(), status: "cancelled", refundAmount: Number(payment.amount) };
+    queueEmail(() => sendPackageBookingEmail("refunded", refundEmail, packageTrip?.title ?? "your package"));
 
     return ok({ refundId, alreadyRefunded: false });
   } catch (error) {

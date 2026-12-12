@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { ACTIVITY_BOOKING_STATUSES, PAYMENT_STATUSES } from "@/lib/constants";
 
 const ActivityBookingSchema = new Schema({
@@ -13,6 +14,9 @@ const ActivityBookingSchema = new Schema({
   timeSlot: { type: String, default: "" },
   adults: { type: Number, default: 1, min: 0 },
   children: { type: Number, default: 0, min: 0 },
+  infants: { type: Number, default: 0, min: 0 },
+  // Per traveller type: count, free, unit price, amount (lib/child-pricing.ts).
+  priceLines: { type: [{ type: { type: String }, label: String, count: Number, free: Number, unitPrice: Number, amount: Number, _id: false }], default: [] },
   totalParticipants: { type: Number, required: true, min: 1 },
   unitPrice: { type: Number, required: true, min: 0 },
   totalAmount: { type: Number, required: true, min: 0 },
@@ -22,4 +26,5 @@ const ActivityBookingSchema = new Schema({
 }, { timestamps: true });
 
 export type ActivityBookingDoc = InferSchemaType<typeof ActivityBookingSchema> & { _id: string };
+dropStaleModel("ActivityBooking", ActivityBookingSchema);
 export default models.ActivityBooking || model("ActivityBooking", ActivityBookingSchema);

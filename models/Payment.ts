@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { PAYMENT_STATUSES } from "@/lib/constants";
 
 const PaymentSchema = new Schema(
@@ -22,4 +23,5 @@ const PaymentSchema = new Schema(
 
 export type PaymentDoc = InferSchemaType<typeof PaymentSchema> & { _id: string };
 
+dropStaleModel("Payment", PaymentSchema);
 export default models.Payment || model("Payment", PaymentSchema);

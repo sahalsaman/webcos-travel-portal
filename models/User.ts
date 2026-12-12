@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { ROLES } from "@/lib/constants";
 
 const UserSchema = new Schema(
@@ -33,4 +34,5 @@ const UserSchema = new Schema(
 
 export type UserDoc = InferSchemaType<typeof UserSchema> & { _id: string };
 
+dropStaleModel("User", UserSchema);
 export default models.User || model("User", UserSchema);

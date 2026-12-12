@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Loader2, MessageCircle, Pencil, Plane, RefreshCw, UserRound, X } from "lucide-react";
+import { Ban, CalendarClock, Eye, Loader2, MessageCircle, Pencil, Plane, RefreshCw, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/button";
@@ -21,7 +21,11 @@ export type FlightBookingView = {
   travellers: Array<{ name: string; type: string; gender: string; dob: string; nationality: string; passportNo: string; passportExpiry: string }>;
   ticket: FlightTicket | null;
   statusLog: Array<{ at: string; by: string; field: string; from: string; to: string }>;
+  cancellation: { status: string; message: string; refundAmount: number | null; requestedBy: string; requestedAt: string } | null;
+  refTransactionId: number | null;
+  reissuedToTransactionId: number | null;
 };
+type AfterSales = { canCancel: boolean; canReissue: boolean; autoCancel: boolean; autoRefund?: boolean; reason: string };
 
 const ptc: Record<string, string> = { ADT: "Adult", CHD: "Child", INF: "Infant" };
 const clock = (value: string) => (value ? new Date(value.slice(0, 19)).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) : "—");
@@ -34,6 +38,10 @@ export function FlightBookingsTable({ bookings, siteUrl }: { bookings: FlightBoo
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ status: "", paymentStatus: "" });
   const [saving, setSaving] = useState(false);
+  const [cancelFor, setCancelFor] = useState<FlightBookingView | null>(null);
+  const [cancelInfo, setCancelInfo] = useState<{ loading: boolean; options?: AfterSales; error?: string }>({ loading: false });
+  const [remarks, setRemarks] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const selected = bookings.find((booking) => booking.id === selectedId) || null;
   const editing = bookings.find((booking) => booking.id === editingId) || null;
 
@@ -67,6 +75,56 @@ export function FlightBookingsTable({ bookings, siteUrl }: { bookings: FlightBoo
     if (!response.ok || !payload?.success) throw new Error(payload?.message || "Could not refresh from the airline");
     toast.success(`Itinerary ${booking.transactionId}: ${flightStatusLabel(payload.data?.status, FLIGHT_SUPPLIER_STATUSES)} · ${flightStatusLabel(payload.data?.paymentStatus, FLIGHT_PAYMENT_STATUSES)}`);
     router.refresh();
+  }
+
+  async function afterSales(booking: FlightBookingView): Promise<AfterSales> {
+    const response = await fetch(`/api/tenant/flight-bookings/${booking.id}/after-sales`);
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.success) throw new Error(payload?.message || "Could not reach the airline system");
+    return payload.data as AfterSales;
+  }
+
+  // Cancel: read the live options first so the popup says whether the airline cancels at once or on request.
+  async function openCancel(booking: FlightBookingView) {
+    setCancelFor(booking); setRemarks(""); setCancelInfo({ loading: true });
+    try { setCancelInfo({ loading: false, options: await afterSales(booking) }); }
+    catch (reason) { setCancelInfo({ loading: false, error: reason instanceof Error ? reason.message : "Could not reach the airline system" }); }
+  }
+
+  async function confirmCancel() {
+    if (!cancelFor) return;
+    setCancelling(true);
+    try {
+      const response = await fetch(`/api/tenant/flight-bookings/${cancelFor.id}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ remarks }) });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success) throw new Error(payload?.message || "Cancellation failed");
+      const results = (payload.data?.results || []) as Array<{ status: string; message?: string }>;
+      if (results.some((item) => item.status === "failed")) toast.error(results.find((item) => item.status === "failed")?.message || "The airline could not cancel this booking");
+      else if (results.some((item) => item.status === "cancelled")) toast.success(`Itinerary ${cancelFor.transactionId} cancelled. Refund the customer once Benzy confirms the refund.`);
+      else toast.success(`Cancellation requested for ${cancelFor.transactionId}. Benzy completes it shortly; refresh to see the result.`);
+      setCancelFor(null);
+      router.refresh();
+    } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Cancellation failed"); }
+    finally { setCancelling(false); }
+  }
+
+  // Reissue (date change) runs on the website with the booking's capability link, like the e-ticket page.
+  async function reissue(booking: FlightBookingView) {
+    // Open the tab inside the click (an async gap makes browsers block it) and
+    // show a loader there while the airline is checked.
+    const tab = window.open("", "_blank");
+    if (tab) tab.document.write(`<!doctype html><title>Checking…</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0;color:#475569"><p>Checking date-change options with the airline…</p></body>`);
+    const loading = toast.loading(`Checking date-change options for ${booking.transactionId}…`);
+    try {
+      const options = await afterSales(booking);
+      if (!options.canReissue) throw new Error(options.reason || "Online date change is not available for this airline.");
+      const url = new URL(`/flights/reissue?transactionId=${booking.transactionId}&tui=${encodeURIComponent(booking.tui)}`, siteUrl).toString();
+      if (tab) { tab.opener = null; tab.location.replace(url); } else window.location.assign(url);
+      toast.dismiss(loading);
+    } catch (reason) {
+      tab?.close();
+      toast.error(reason instanceof Error ? reason.message : "Could not check the airline", { id: loading });
+    }
   }
 
   // Booking summary for the traveller on WhatsApp, with the public e-ticket link.
@@ -110,6 +168,8 @@ export function FlightBookingsTable({ bookings, siteUrl }: { bookings: FlightBoo
                   { key: "view", label: "View", icon: Eye, onClick: () => setSelectedId(booking.id) },
                   { key: "edit", label: "Edit", icon: Pencil, onClick: () => openEdit(booking) },
                   { key: "refresh", label: "Refresh airline status", icon: RefreshCw, disabled: !booking.tui, onClick: () => refresh(booking) },
+                  { key: "reissue", label: "Reissue (change date)", icon: CalendarClock, hidden: booking.status !== "supplier_confirmed", onClick: () => { void reissue(booking); } },
+                  { key: "cancel", label: "Cancel booking", icon: Ban, destructive: true, hidden: booking.status !== "supplier_confirmed", onClick: () => { void openCancel(booking); } },
                   { key: "whatsapp", label: "WhatsApp", icon: MessageCircle, disabled: !booking.contact.mobile, onClick: () => whatsapp(booking) },
                 ]} />,
               ],
@@ -138,6 +198,8 @@ export function FlightBookingsTable({ bookings, siteUrl }: { bookings: FlightBoo
                   {selected.razorpayPaymentId ? <p>Razorpay payment: <span className="font-mono">{selected.razorpayPaymentId}</span></p> : null}
                   {selected.supplierPaymentError ? <p className="text-red-600">Supplier error: {selected.supplierPaymentError}</p> : null}
                 </div>
+                {selected.cancellation ? <div className="rounded-lg bg-red-50 p-3 text-xs text-red-800 sm:col-span-2"><p className="font-semibold">Cancellation {selected.cancellation.status === "requested" ? "requested" : selected.cancellation.status}{selected.cancellation.requestedBy ? ` by ${selected.cancellation.requestedBy}` : ""}{selected.cancellation.requestedAt ? ` · ${formatDate(selected.cancellation.requestedAt)}` : ""}</p>{selected.cancellation.message ? <p>Airline: {selected.cancellation.message}</p> : null}<p>Refund: {selected.cancellation.refundAmount === null ? "awaiting Benzy" : `${formatINR(selected.cancellation.refundAmount)} from Benzy`}{selected.paymentStatus === "refund_pending" ? " · refund the customer in Razorpay, then set Payment status to Refunded" : ""}</p></div> : null}
+                {selected.refTransactionId || selected.reissuedToTransactionId ? <p className="rounded-lg bg-sky-50 p-3 text-xs text-sky-800 sm:col-span-2">{selected.refTransactionId ? `Date change of itinerary ${selected.refTransactionId}.` : ""}{selected.reissuedToTransactionId ? ` Replaced by itinerary ${selected.reissuedToTransactionId} (date change).` : ""}</p> : null}
                 <div className="sm:col-span-2"><Button size="sm" variant="outline" onClick={() => { setSelectedId(null); openEdit(selected); }}><Pencil className="size-4" />Edit status</Button></div>
               </section>
 
@@ -211,6 +273,27 @@ export function FlightBookingsTable({ bookings, siteUrl }: { bookings: FlightBoo
               ) : null}
             </div>
           </aside>
+        </div>
+      ) : null}
+
+      {cancelFor ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" onClick={() => !cancelling && setCancelFor(null)}>
+          <div onClick={(event) => event.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl bg-background p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label={`Cancel itinerary ${cancelFor.transactionId}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div><h2 className="text-lg font-semibold">Cancel itinerary {cancelFor.transactionId}</h2><p className="text-sm text-muted-foreground">{route(cancelFor.ticket)}{cancelFor.groupId ? " · all legs of this multi-city booking" : ""}</p></div>
+              <Button type="button" variant="ghost" size="icon" onClick={() => setCancelFor(null)} aria-label="Close" disabled={cancelling}><X className="size-5" /></Button>
+            </div>
+            {cancelInfo.loading ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Checking with the airline…</p> : null}
+            {cancelInfo.error ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{cancelInfo.error}</p> : null}
+            {cancelInfo.options ? (cancelInfo.options.canCancel ? <>
+              <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{cancelInfo.options.autoCancel ? "This airline cancels instantly through Benzy." : "Benzy will register a cancellation request and complete it from its back office; the final status appears after a refresh."} Airline cancellation charges apply as per the fare rules. After cancellation Benzy refunds the airline refund (fare minus charges) to your Benzy wallet automatically. The customer&apos;s Razorpay payment is not refunded automatically: refund it once Benzy shows the refund amount.</p>
+              <div className="space-y-1.5"><Label>Remarks (optional)</Label><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} maxLength={200} rows={2} className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Reason for cancellation" /></div>
+            </> : <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{cancelInfo.options.reason}</p>) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setCancelFor(null)} disabled={cancelling}>Keep booking</Button>
+              <Button type="button" variant="destructive" disabled={cancelling || !cancelInfo.options?.canCancel} onClick={() => void confirmCancel()}>{cancelling ? <Loader2 className="size-4 animate-spin" /> : <Ban className="size-4" />}Cancel booking</Button>
+            </div>
+          </div>
         </div>
       ) : null}
 

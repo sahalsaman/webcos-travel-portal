@@ -1,3 +1,4 @@
+import { paxPricing, type ChildPolicy, type PaxCount, type PaxLine } from "@/lib/child-pricing";
 /**
  * Shared commission engine for agency pricing.
  *
@@ -84,4 +85,35 @@ export function calculateCommission({
 /** Selling price per seat = base + commission. */
 export function sellingPrice(basePrice: number, commission: number) {
   return Math.max(0, basePrice || 0) + Math.max(0, commission || 0);
+}
+
+/**
+ * Package price for a group with child / infant rules (lib/child-pricing.ts).
+ * Adults pay base + commission. A child priced as a % of the adult price pays
+ * that % of the selling price, so the partner earns the same % of commission;
+ * a child with a fixed price, and free travellers, carry no commission.
+ * The platform fee scales with the commission actually earned.
+ */
+export function packagePrice({ adultPrice, commission, policy, pax, seats, config = {} }: {
+  adultPrice: number; commission: number; policy?: ChildPolicy | null; pax: PaxCount; seats: number; config?: CommissionConfig;
+}): CommissionBreakdown & { priceLines: PaxLine[] } {
+  const base = Math.max(0, adultPrice || 0);
+  const comm = Math.max(0, commission || 0);
+  const perSeat = calculateCommission({ basePrice: base, commission: comm, seats: 1, config });
+  const selling = paxPricing(base + comm, policy, pax);
+  const agency = paxPricing(base, policy, pax);
+  const earned = Math.max(0, selling.total - agency.total);
+  const commissionSeats = comm > 0 ? earned / comm : 0;
+  const platformFee = round2(perSeat.platformFee * commissionSeats);
+  return {
+    seats: Math.max(1, Math.floor(seats || 1)),
+    basePrice: round2(base),
+    commission: round2(comm),
+    platformFee,
+    sellingPrice: round2(base + comm),
+    travelerPays: round2(selling.total),
+    partnerEarns: round2(Math.max(0, earned - platformFee)),
+    adminReceives: round2(agency.total + platformFee),
+    priceLines: selling.lines,
+  };
 }

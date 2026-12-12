@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { PAYROLL_STATUSES } from "@/lib/constants";
 
 const PayrollSchema = new Schema(
@@ -22,4 +23,5 @@ PayrollSchema.index({ employee: 1, month: 1 }, { unique: true });
 
 export type PayrollDoc = InferSchemaType<typeof PayrollSchema> & { _id: string };
 
+dropStaleModel("Payroll", PayrollSchema);
 export default models.Payroll || model("Payroll", PayrollSchema);

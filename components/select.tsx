@@ -8,9 +8,14 @@ import { cn } from "@/lib/utils";
 type NativeLikeSelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "children"> & { children?: React.ReactNode };
 
 function items(children: React.ReactNode): React.ReactNode[] {
-  return React.Children.toArray(children).flatMap((child) => {
+  return React.Children.toArray(children).flatMap<React.ReactNode>((child) => {
     if (!React.isValidElement(child)) return [];
     if (child.type === React.Fragment) return items((child as React.ReactElement<{ children?: React.ReactNode }>).props.children);
+    if (child.type === "optgroup") {
+      const group = (child as React.ReactElement<React.OptgroupHTMLAttributes<HTMLOptGroupElement>>).props;
+      const options = items(group.children);
+      return options.length ? [<SelectPrimitive.Group key={`group-${group.label}`}><SelectPrimitive.Label className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</SelectPrimitive.Label>{options}</SelectPrimitive.Group>] : [];
+    }
     if (child.type !== "option") return [];
     const option = (child as React.ReactElement<React.OptionHTMLAttributes<HTMLOptionElement>>).props;
     const value = option.value ?? (typeof option.children === "string" ? option.children : "");

@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 const HotelSchema = new Schema({
   businessId: { type: Schema.Types.ObjectId, ref: "Business", required: true },
@@ -34,7 +35,11 @@ const HotelSchema = new Schema({
     reservedRooms: { type: Number, default: 0, min: 0 },
     maintenanceRooms: { type: Number, default: 0, min: 0 },
     price: { type: Number, required: true },
-    seasonalPrices: { type: [{ name: { type: String, required: true }, startDate: { type: String, default: "" }, endDate: { type: String, default: "" }, mealPlan: { type: String, default: "", trim: true }, adultPrice: { type: Number, min: 0, default: null }, childPrice: { type: Number, min: 0, default: 0 }, extraAdultPrice: { type: Number, min: 0, default: 0 }, price: { type: Number, min: 0, required: true }, offerPrice: { type: Number, min: 0, default: 0 }, agentPrice: { type: Number, min: 0, default: 0 }, _id: false }], default: [] },
+    seasonalPrices: { type: [{ name: { type: String, required: true }, startDate: { type: String, default: "" }, endDate: { type: String, default: "" }, mealPlan: { type: String, default: "", trim: true }, adultPrice: { type: Number, min: 0, default: null }, childPrice: { type: Number, min: 0, default: 0 }, extraAdultPrice: { type: Number, min: 0, default: 0 }, extraBedPrice: { type: Number, min: 0, default: 0 }, price: { type: Number, min: 0, required: true }, offerPrice: { type: Number, min: 0, default: 0 }, agentPrice: { type: Number, min: 0, default: 0 }, _id: false }], default: [] },
+    // Children who stay free in each room (0/1/2). Other children pay the season's
+    // childPrice per night; a guest beyond capacity needs an extra bed (extraBedPrice
+    // per night, one per room). Infants always stay free. See lib/hotel-reservation.ts.
+    freeChildren: { type: Number, default: 0, min: 0, max: 4 },
     agentPrice: { type: Number, default: 0, min: 0 },
     amenities: { type: [String], default: [] },
   }],
@@ -49,4 +54,5 @@ const HotelSchema = new Schema({
 
 HotelSchema.index({ supplier: 1, name: 1 });
 export type HotelDoc = InferSchemaType<typeof HotelSchema> & { _id: string };
+dropStaleModel("Hotel", HotelSchema);
 export default models.Hotel || model("Hotel", HotelSchema);

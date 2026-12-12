@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { REPUTATION_PLATFORMS, REPUTATION_SENTIMENTS, REPUTATION_STATUSES } from "@/lib/constants";
 
 const ReputationSchema = new Schema({
@@ -18,4 +19,5 @@ const ReputationSchema = new Schema({
 }, { timestamps: true });
 
 export type ReputationDoc = InferSchemaType<typeof ReputationSchema> & { _id: string };
+dropStaleModel("Reputation", ReputationSchema);
 export default models.Reputation || model("Reputation", ReputationSchema);

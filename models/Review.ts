@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 const ReviewSchema = new Schema(
   {
@@ -21,4 +22,5 @@ ReviewSchema.index({ trip: 1, user: 1 }, { unique: true });
 
 export type ReviewDoc = InferSchemaType<typeof ReviewSchema> & { _id: string };
 
+dropStaleModel("Review", ReviewSchema);
 export default models.Review || model("Review", ReviewSchema);

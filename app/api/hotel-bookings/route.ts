@@ -3,14 +3,15 @@ import { randomBytes } from "node:crypto";
 import { connectDB } from "@/lib/db";
 import { currentUser, fail, handleError, ok } from "@/lib/api";
 import { tenantModel } from "@/lib/tenant-db";
+import { bookingTravelerId } from "@/lib/booking-traveler";
 import { prepareHotelReservation } from "@/lib/hotel-reservation";
+import { queueEmail, sendHotelBookingEmail } from "@/lib/booking-emails";
 import { shortId } from "@/lib/utils";
 import { getBusiness } from "@/lib/business";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { sendHotelBookingWhatsApp } from "@/lib/wabis";
 import Hotel from "@/models/Hotel";
 import HotelReservation from "@/models/HotelReservation";
-import User from "@/models/User";
 import Payment from "@/models/Payment";
 import { createOrder, paymentConfig } from "@/lib/razorpay";
 
@@ -21,6 +22,9 @@ const requestSchema = z.object({
   checkOut: z.string().date(),
   rooms: z.number().int().min(1).max(10),
   guests: z.number().int().min(1).max(40),
+  adults: z.number().int().min(1).max(40).optional(),
+  children: z.number().int().min(0).max(40).default(0),
+  infants: z.number().int().min(0).max(20).default(0),
   selectedAddons: z.array(z.string().trim().min(1)).max(20).default([]),
   travelerDetails: z.object({
     name: z.string().trim().min(2),
@@ -49,17 +53,7 @@ export async function POST(request: Request) {
 
     const reservation = await prepareHotelReservation({ ...data, status: "requested" });
     const user = await currentUser();
-    const UserModel = await tenantModel(User);
-    const traveler = user?.role === "tenant_traveler"
-      ? await UserModel.findByIdAndUpdate(user.id, { $set: { name: data.travelerDetails.name, phone: data.travelerDetails.phone } }, { new: true })
-      : await UserModel.findOneAndUpdate(
-        { email: data.travelerDetails.email },
-        {
-          $setOnInsert: { email: data.travelerDetails.email, role: "tenant_traveler", businessId: business._id },
-          $set: { name: data.travelerDetails.name, phone: data.travelerDetails.phone },
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
-      );
+    const travelerId = await bookingTravelerId(user, data.travelerDetails, business._id);
 
     const hotelLocation = hotel as unknown as { city?: string; state?: string; country?: string };
     const supplier = hotel.supplier as unknown as { city?: string; country?: string } | null;
@@ -68,14 +62,14 @@ export async function POST(request: Request) {
     const confirmationToken = randomBytes(24).toString("hex");
     const record = await (await tenantModel(HotelReservation)).create({
       businessId: business._id,
-      customer: traveler?._id ?? null,
+      customer: travelerId,
       customerName: data.travelerDetails.name,
       phone: data.travelerDetails.phone,
+      email: data.travelerDetails.email,
       destination,
       checkIn: new Date(`${data.checkIn}T00:00:00.000Z`),
       checkOut: new Date(`${data.checkOut}T00:00:00.000Z`),
       rooms: data.rooms,
-      guests: data.guests,
       mealPlan: "",
       status: "requested",
       notes: data.travelerDetails.notes,
@@ -108,6 +102,8 @@ export async function POST(request: Request) {
       bookingNumber: trackingNumber,
       hotelId: data.hotelId,
     });
+    // Online stays get their email once the payment is verified.
+    if (data.paymentMode !== "online") { const stay = record.toObject(); queueEmail(() => sendHotelBookingEmail("received", stay, data.travelerDetails.email, business)); }
     return ok({ trackingNumber, amount: reservation.amount, status: record.status, paymentMode: data.paymentMode, confirmationToken, orderId: order?.id ?? null, keyId: data.paymentMode === "online" ? (await paymentConfig()).keyId : null }, 201);
   } catch (error) {
     return handleError(error);

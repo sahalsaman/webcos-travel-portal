@@ -4,6 +4,7 @@ import { tenantModel } from "@/lib/tenant-db";
 import { verifySignature } from "@/lib/razorpay";
 import HotelReservation from "@/models/HotelReservation";
 import Payment from "@/models/Payment";
+import { queueEmail, sendHotelBookingEmail } from "@/lib/booking-emails";
 
 export async function POST(request: Request) {
   try {
@@ -23,9 +24,11 @@ export async function POST(request: Request) {
     payment.razorpaySignature = body.razorpay_signature;
     payment.status = "paid";
     await payment.save();
+    // Atomic: a double submit confirms (and emails) only once.
+    const marked = await Reservation.updateOne({ _id: reservation._id, paymentStatus: { $ne: "paid" } }, { $set: { paymentStatus: "paid", status: "confirmed" } });
     reservation.paymentStatus = "paid";
     reservation.status = "confirmed";
-    await reservation.save();
+    if (marked.modifiedCount) { const stay = reservation.toObject(); queueEmail(() => sendHotelBookingEmail("confirmed", stay, stay.email)); }
     return ok({ trackingNumber: reservation.trackingNumber, amount: reservation.amount, status: reservation.status });
   } catch (error) { return handleError(error); }
 }

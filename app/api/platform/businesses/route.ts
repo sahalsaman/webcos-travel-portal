@@ -1,3 +1,5 @@
+import { queueEmail } from "@/lib/brevo";
+import { sendAgencyWelcomeEmail } from "@/lib/platform-emails";
 import { z } from "zod";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
@@ -60,6 +62,7 @@ export async function POST(request: Request) {
     business.provisioned = true;
     business.status = "active";
     await business.save();
+    queueEmail(() => sendAgencyWelcomeEmail({ name: input.name, slug: input.slug, hosts: [input.host], businessEmail: input.adminEmail }, { name: input.adminName, email: input.adminEmail }));
     return ok({ id: String(business._id), slug: business.slug }, 201);
   } catch (e) { return handleError(e); }
 }

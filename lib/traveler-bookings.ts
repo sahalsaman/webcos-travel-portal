@@ -11,11 +11,26 @@ import User from "@/models/User";
 
 type Json = Record<string, unknown>;
 
+/** Vehicles used by a package: transport is planned per itinerary day; each vehicle is listed once. */
+function packageVehicles(trip: Json | null | undefined) {
+  const days = Array.isArray(trip?.itinerary) ? trip!.itinerary as Json[] : [];
+  const seen = new Set<string>();
+  return days.flatMap((day) => (Array.isArray(day.transports) ? day.transports as Json[] : []))
+    .map((item) => item.vehicle_id as Json | null)
+    .filter((vehicle): vehicle is Json => Boolean(vehicle && typeof vehicle === "object" && !seen.has(String(vehicle._id)) && seen.add(String(vehicle._id))));
+}
+
 /**
  * Every booking of one traveller for "My bookings". Bookings that were made
  * before signing in are matched by the account's OTP-verified phone number
  * (and by email only for accounts without a phone).
  */
+/** After-sales states win over the ticket's own status (a cancelled ticket still reads as issued). */
+function flightStatus(stored: unknown, ticketStatus: string) {
+  return ({ cancelled: "Cancelled", cancellation_requested: "Cancellation requested", reissued: "Reissued (date changed)" } as Record<string, string>)[String(stored)] ?? ticketStatus;
+}
+const flightPayment = (value: unknown) => (value === "refund_pending" ? "refund pending" : String(value ?? ""));
+
 export async function getTravelerAllBookings(userId: string) {
   const user = await (await tenantModel(User)).findById(userId).select("email phone").lean<{ email?: string; phone?: string }>();
   if (!user) return { packages: [], flights: [], hotels: [], activities: [], transports: [] };
@@ -27,7 +42,7 @@ export async function getTravelerAllBookings(userId: string) {
   const [Bookings, Activities, Hotels, Flights] = await Promise.all([tenantModel(Booking), tenantModel(ActivityBooking), tenantModel(HotelReservation), tenantModel(FlightBooking)]);
   const [packages, activities, hotels, flightRows] = await Promise.all([
     Bookings.find({ traveler: userId }).sort({ createdAt: -1 })
-      .populate({ path: "trip", model: "Trip", select: "title destination images slug startDate endDate durationDays transports", populate: { path: "transports.vehicle_id", model: "Vehicle", select: "name vehicleType image passengerCapacity vehicles" } })
+      .populate({ path: "trip", model: "Trip", select: "title destination images slug startDate endDate durationDays itinerary.transports", populate: { path: "itinerary.transports.vehicle_id", model: "Vehicle", select: "name vehicleType image passengerCapacity vehicles" } })
       .lean<Json[]>(),
     Activities.find({ $or: [{ traveler: userId }, ...(phones.length ? [{ phone: { $in: phones } }] : []), ...(email ? [{ email }] : [])] }).sort({ activityDate: -1 })
       .populate({ path: "activity", model: "Activity", select: "title images destination duration" }).lean<Json[]>(),
@@ -48,7 +63,7 @@ export async function getTravelerAllBookings(userId: string) {
     const ticket = buildFlightTicket(ordered as never, { multiCity: Boolean(ordered[0].groupId) });
     const first = ordered[0];
     return {
-      transactionId: first.transactionId, tui: first.supplierTui, status: ticket.status, paymentStatus: first.paymentStatus,
+      transactionId: first.transactionId, tui: first.supplierTui, status: flightStatus(first.status, ticket.status), paymentStatus: flightPayment(first.paymentStatus),
       amount: ordered.reduce((sum, leg) => sum + Number(leg.amount || 0), 0), currency: first.currency || "INR", bookedOn: first.createdAt,
       travellers: ticket.passengers.length,
       journeys: ticket.journeys.map((journey) => ({ label: journey.label, from: journey.from, to: journey.to, fromCity: journey.fromCity, toCity: journey.toCity, departure: journey.departure, arrival: journey.arrival, stops: journey.stops, airline: journey.segments[0]?.airline || "", airlineCode: journey.segments[0]?.airlineCode || "", flightNo: journey.segments.map((segment) => segment.flightNo).join(" + "), pnr: [...new Set(journey.segments.map((segment) => segment.pnr).filter(Boolean))].join(", ") })),
@@ -58,7 +73,7 @@ export async function getTravelerAllBookings(userId: string) {
   // Transport is part of a holiday package (the package's vehicles), not a separate booking.
   const transports = packages.flatMap((booking) => {
     const trip = booking.trip as Json | null;
-    const vehicles = Array.isArray(trip?.transports) ? (trip!.transports as Json[]).map((item) => item.vehicle_id as Json | null).filter(Boolean) as Json[] : [];
+    const vehicles = packageVehicles(trip);
     return vehicles.map((vehicle) => ({
       bookingNumber: booking.bookingNumber, status: booking.status, packageTitle: trip?.title, packageSlug: trip?.slug, destination: trip?.destination,
       startDate: booking.travelStartDate || trip?.startDate, endDate: booking.travelEndDate || trip?.endDate,
@@ -98,14 +113,14 @@ export async function getTravelerBookingDetail(userId: string, kind: TravelerBoo
 
   if (kind === "package") {
     const booking = await (await tenantModel(Booking)).findOne({ bookingNumber: reference, traveler: userId })
-      .populate({ path: "trip", model: "Trip", select: "title destination images slug startDate endDate durationDays inclusions transports", populate: { path: "transports.vehicle_id", model: "Vehicle", select: "name vehicleType passengerCapacity" } })
+      .populate({ path: "trip", model: "Trip", select: "title destination images slug startDate endDate durationDays inclusions itinerary.transports", populate: { path: "itinerary.transports.vehicle_id", model: "Vehicle", select: "name vehicleType passengerCapacity" } })
       .lean<Json>();
     if (!booking) return null;
     const trip = (booking.trip ?? {}) as Json;
     const details = (booking.travelerDetails ?? {}) as Json;
     const children = Number(details.childrenWithBed || 0) + Number(details.childrenWithoutBed || 0);
     const party = [plural(Number(details.adults ?? details.travellers ?? 1), "adult"), children ? plural(children, "child") : "", Number(details.infants) ? plural(Number(details.infants), "infant") : ""].filter(Boolean).join(", ");
-    const vehicles = (Array.isArray(trip.transports) ? trip.transports as Json[] : []).map((item) => item.vehicle_id as Json | null).filter(Boolean) as Json[];
+    const vehicles = packageVehicles(trip);
     return serialize({
       kind, reference: str(booking.bookingNumber), title: str(trip.title) || "Holiday package", subtitle: str(trip.destination),
       image: Array.isArray(trip.images) ? str(trip.images[0]) : "", link: trip.slug ? `/packages/${trip.slug}` : "",
@@ -116,7 +131,8 @@ export async function getTravelerBookingDetail(userId: string, kind: TravelerBoo
       partySummary: party,
       travellers: [{ name: str(details.name), type: "Lead traveller", details: [
         { label: "Phone", value: str(details.phone) }, { label: "Email", value: str(details.email) },
-        { label: "Departure city", value: str(details.departureCity) },
+        { label: "Pickup location", value: str(details.departureCity) },
+        { label: "Travelling from", value: str(details.fromAirport) },
       ].filter((item) => item.value) }] as DetailTraveller[],
       sections: [
         { title: "Trip", items: [
@@ -191,7 +207,7 @@ export async function getTravelerBookingDetail(userId: string, kind: TravelerBoo
   return serialize({
     kind, reference: str(first.transactionId), title: route || "Flight booking", subtitle: [...new Set(ticket.journeys.map((journey) => journey.segments[0]?.airline).filter(Boolean))].join(", "),
     image: ticket.journeys[0]?.segments[0]?.airlineCode ? airlineLogoUrl(ticket.journeys[0].segments[0].airlineCode) : "", link: first.supplierTui ? `/flights/booking-status?transactionId=${first.transactionId}&tui=${encodeURIComponent(str(first.supplierTui))}` : "",
-    status: ticket.status, paymentStatus: str(first.paymentStatus), bookedOn: first.createdAt,
+    status: flightStatus(first.status, ticket.status), paymentStatus: flightPayment(first.paymentStatus), bookedOn: first.createdAt,
     startDate: ticket.journeys[0]?.departure || null, endDate: ticket.journeys.length > 1 ? ticket.journeys[ticket.journeys.length - 1].arrival : null,
     amount: legs.reduce((sum, leg) => sum + Number(leg.amount || 0), 0), currency: str(first.currency) || "INR",
     contact: { name: ticket.contact.name, email: ticket.contact.email, phone: ticket.contact.mobile },
@@ -209,4 +225,16 @@ export async function getTravelerBookingDetail(userId: string, kind: TravelerBoo
     journeys: ticket.journeys.map((journey) => ({ label: journey.label, from: journey.from, to: journey.to, fromCity: journey.fromCity, toCity: journey.toCity, departure: journey.departure, arrival: journey.arrival, stops: journey.stops,
       segments: journey.segments.map((segment) => ({ airline: segment.airline, airlineCode: segment.airlineCode, flightNo: segment.flightNo, from: segment.from, to: segment.to, departure: segment.departure, arrival: segment.arrival, duration: segment.duration, cabin: segment.cabin, pnr: segment.pnr, departureTerminal: segment.departureTerminal, arrivalTerminal: segment.arrivalTerminal })) })),
   });
+}
+
+
+/** A flight booking (any leg) the signed-in traveller owns, matched like My Bookings (contact mobile, or email for phone-less accounts). */
+export async function findTravelerFlightBooking(userId: string, transactionId: number) {
+  const scope = await travelerScope(userId);
+  if (!scope || !transactionId || (!scope.local && !scope.email)) return null;
+  const { digits, local, email } = scope;
+  return await (await tenantModel(FlightBooking)).findOne({
+    transactionId,
+    $or: [...(local ? [{ "contactInfo.Mobile": { $in: [local, digits] } }] : []), ...(email ? [{ "contactInfo.Email": email }] : [])],
+  }).lean<Json & { _id: unknown; transactionId: number; supplierTui: string }>();
 }

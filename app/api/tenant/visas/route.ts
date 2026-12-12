@@ -6,11 +6,13 @@ import { shortId } from "@/lib/utils";
 import VisaApplication from "@/models/VisaApplication";
 import { resolveCustomerReference } from "@/lib/customer-reference";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireApiRole(["tenant", "tenant_employee"]);
     await connectDB();
-    return ok(await (await tenantModel(VisaApplication)).find({}).sort({ createdAt: -1 }).lean());
+    // ?bookingNumber=VOI-… lists the visa trackings opened from one package booking.
+    const bookingNumber = new URL(request.url).searchParams.get("bookingNumber")?.trim();
+    return ok(await (await tenantModel(VisaApplication)).find(bookingNumber ? { bookingNumber } : {}).sort({ createdAt: -1 }).lean());
   } catch (error) {
     return handleError(error);
   }

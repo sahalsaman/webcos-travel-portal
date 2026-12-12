@@ -35,6 +35,7 @@ export function BookingStatusSelect({ id, status }: { id: string; status: string
 
   return (
     <Select
+      aria-label="Booking status"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={saving}

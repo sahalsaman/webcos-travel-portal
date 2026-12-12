@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES } from "@/lib/constants";
 
 const CampaignSchema = new Schema(
@@ -21,4 +22,5 @@ const CampaignSchema = new Schema(
 
 export type CampaignDoc = InferSchemaType<typeof CampaignSchema> & { _id: string };
 
+dropStaleModel("Campaign", CampaignSchema);
 export default models.Campaign || model("Campaign", CampaignSchema);

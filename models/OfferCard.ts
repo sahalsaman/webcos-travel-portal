@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { OFFER_CARD_STATUSES } from "@/lib/constants";
 
 const OfferCardSchema = new Schema(
@@ -24,4 +25,5 @@ OfferCardSchema.index({ title: "text", description: "text", tags: "text" });
 
 export type OfferCardDoc = InferSchemaType<typeof OfferCardSchema> & { _id: string };
 
+dropStaleModel("OfferCard", OfferCardSchema);
 export default models.OfferCard || model("OfferCard", OfferCardSchema);

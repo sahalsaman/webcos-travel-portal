@@ -5,9 +5,9 @@ type Json = Record<string, unknown>;
 export const BENZY_FLIGHT_ACTIONS = ["web-settings", "get-exp-search", "smart-pricer", "get-s-pricer", "travel-checklist", "create-itinerary", "start-pay", "itinerary-status", "cancel", "retrieve-booking", "seat-layout", "flight-info", "ssr", "fare-rule", "get-bookings"] as const;
 export type BenzyFlightAction = (typeof BENZY_FLIGHT_ACTIONS)[number];
 const actionPaths: Record<BenzyFlightAction, string> = {
-  "web-settings": "/Utils/WebSettings", "get-exp-search": "/Flights/GetExpSearch", "smart-pricer": "/Flights/SmartPricer", "get-s-pricer": "/Flights/GetSPricer", "travel-checklist": "/Utils/GetTravelCheckList", "create-itinerary": "/Flights/CreateItinerary", "start-pay": "/Payment/StartPay", "itinerary-status": "/Payment/GetItineraryStatus", cancel: "/Flights/Cancel", "retrieve-booking": "/Utils/RetrieveBooking", "seat-layout": "/Flights/SeatLayout", "flight-info": "/Flights/FlightInfo", ssr: "/Flights/SSR", "fare-rule": "/Flights/FareRule", "get-bookings": "/Utils/GetBookings",
+  "web-settings": "/Utils/WebSettings", "get-exp-search": "/Flights/GetExpSearch", "smart-pricer": "/Flights/SmartPricer", "get-s-pricer": "/Flights/GetSPricer", "travel-checklist": "/Utils/GetTravelCheckList", "create-itinerary": "/Flights/CreateItinerary", "start-pay": "/Payment/StartPay", "itinerary-status": "/Payment/GetItineraryStatus", cancel: "/flights/cancel", "retrieve-booking": "/Utils/RetrieveBooking", "seat-layout": "/Flights/SeatLayout", "flight-info": "/Flights/FlightInfo", ssr: "/Flights/SSR", "fare-rule": "/Flights/FareRule", "get-bookings": "/Utils/GetBookings",
 };
-type Signature = { token: string; tui: string };
+type Signature = { token: string; tui: string; encryptedClientId: string };
 let tokenCache: { value: Signature; expiresAt: number; business: string } | null = null;
 
 // Keep gateway diagnostics useful without ever writing authentication, card,
@@ -76,7 +76,10 @@ async function getToken(): Promise<Signature> {
   const token = [body.token, body.Token, body.access_token, nested?.token, nested?.Token].find((item): item is string => typeof item === "string" && item.length > 0);
   if (!token) throw new Error("Flight API did not return a signature token");
   const tui = [body.TUI, body.tui, nested?.TUI, nested?.tui].find((item): item is string => typeof item === "string") || "";
-  const value = { token, tui };
+  // Benzy support: the Cancel request needs the ENCRYPTED ClientID that the
+  // Signature response returns, not the plain ClientID used everywhere else.
+  const encryptedClientId = [body.ClientID, body.ClientId, nested?.ClientID].find((item): item is string => typeof item === "string" && item.length > 0) || "";
+  const value = { token, tui, encryptedClientId };
   tokenCache = { value, business: cacheKey, expiresAt: Date.now() + 25 * 60 * 1000 };
   return value;
 }
@@ -182,8 +185,9 @@ export async function callBenzyFlight(action: BenzyFlightAction, payload: Json) 
     // StartPay answers 6033 (Booking in Progress) for asynchronous bookings;
     // GetItineraryStatus then decides the outcome. GetSPricer answers 1500
     // with the new live fare, which the storefront must show for approval.
-    const acceptedCodes = action === "start-pay" ? ["6033"] : action === "get-s-pricer" || action === "smart-pricer" ? ["1500"] : [];
-    const result = await benzyJson(`${action === "web-settings" ? utilsUrl : baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`, acceptedCodes);
+    // Cancel answers 1905 "Cancel Requested" for providers that are not auto-cancelled.
+    const acceptedCodes = action === "start-pay" ? ["6033"] : action === "get-s-pricer" || action === "smart-pricer" ? ["1500"] : action === "cancel" ? ["1905"] : [];
+    const result = await benzyJson(`${action === "web-settings" ? utilsUrl : baseUrl}${actionPaths[action]}`, signature.token, { ...normalizedPayload, ClientID: action === "cancel" && signature.encryptedClientId ? signature.encryptedClientId : credential.name, ...(action === "start-pay" && !normalizedPayload.BrowserKey ? { BrowserKey: credential.browserKey || "" } : {}) }, `Benzy ${action}`, acceptedCodes);
     if (action === "start-pay") console.info("[benzy:start-pay] supplier response", JSON.stringify(safeSupplierLog(result)));
     return result;
   } catch (error) {

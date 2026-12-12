@@ -1,4 +1,6 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
+import { PRICE_BASES } from "@/lib/price-basis";
 import { CLIMATE_OPTIONS, PACKAGE_SERVICES, PACKAGE_TYPES, TRIP_STATUSES, TRIP_CATEGORIES } from "@/lib/constants";
 
 const ItinerarySchema = new Schema(
@@ -28,6 +30,16 @@ const ItinerarySchema = new Schema(
         description: { type: String, default: "" },
         image: { type: String, default: "" },
         temporary: { type: Boolean, default: false },
+        // Several hotels per day = options. The default is included in the
+        // package price; others cost extraPrice per priceBasis (see lib/price-basis).
+        isDefault: { type: Boolean, default: false },
+        // Room category of an inventory hotel and its cost per person for this night
+        // (room rate ÷ 2, twin sharing). The default option's cost feeds the package price.
+        room_id: { type: Schema.Types.ObjectId, default: null },
+        roomName: { type: String, default: "", trim: true },
+        cost: { type: Number, default: 0, min: 0 },
+        extraPrice: { type: Number, default: 0 },
+        priceBasis: { type: String, enum: PRICE_BASES, default: "person" },
         _id: false,
       }],
       default: [],
@@ -38,7 +50,8 @@ const ItinerarySchema = new Schema(
       default: [],
     },
     activity: {
-      type: [{ name: { type: String, required: true, trim: true }, description: { type: String, default: "" }, image: { type: String, default: "" }, _id: false }],
+      // activity_id = an existing inventory activity; price = its cost per person, added to the package price.
+      type: [{ activity_id: { type: Schema.Types.ObjectId, ref: "Activity", default: null }, name: { type: String, required: true, trim: true }, description: { type: String, default: "" }, image: { type: String, default: "" }, price: { type: Number, default: 0, min: 0 }, _id: false }],
       default: [],
     },
   },
@@ -69,13 +82,37 @@ const TripSchema = new Schema(
     basePrice: { type: Number, required: true, min: 0 },
     seasonalPrices: { type: [{ name: { type: String, required: true }, climate: { type: String, default: "" }, startDate: { type: String, default: "" }, endDate: { type: String, default: "" }, price: { type: Number, min: 0, required: true }, offerPrice: { type: Number, min: 0, default: 0 }, agentPrice: { type: Number, min: 0, default: 0 }, _id: false }], default: [] },
     fixedPrice: { type: Boolean, default: false },
+    // Children and infants: how many travel free and what the others pay (lib/child-pricing.ts).
+    // Empty prices = same as the adult price.
+    childPolicy: {
+      freeChildren: { type: Number, default: 0, min: 0 },
+      freeInfants: { type: Number, default: 0, min: 0 },
+      childWithBedPrice: { type: Number, default: null, min: 0 },
+      childWithoutBedPrice: { type: Number, default: null, min: 0 },
+      infantPrice: { type: Number, default: null, min: 0 },
+      priceUnit: { type: String, enum: ["amount", "percent"], default: "amount" },
+    },
+    // How the adult price was built: agency's own costs & margin + included hotels + activities.
+    priceBreakdown: {
+      auto: { type: Boolean, default: false },
+      ownCost: { type: Number, default: 0, min: 0 },
+      hotelCost: { type: Number, default: 0, min: 0 },
+      activityCost: { type: Number, default: 0, min: 0 },
+    },
     durationDays: { type: Number, required: true, min: 1, default: 1 },
     totalSeats: { type: Number, default: 0, min: 0 },
     availableSeats: { type: Number, default: 0, min: 0 },
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     pickupLocation: { type: String, default: "" },
-    departureCities: { type: [String], default: [] },
+    // Google Maps link for the pickup point, and the airport flight travellers fly into (IATA).
+    pickupMapUrl: { type: String, default: "" },
+    // Optional extras the traveller can add while booking.
+    addons: {
+      type: [{ name: { type: String, required: true, trim: true }, image: { type: String, default: "" }, description: { type: String, default: "" }, price: { type: Number, min: 0, default: 0 }, priceBasis: { type: String, enum: PRICE_BASES, default: "person" } }],
+      default: [],
+    },
+    pickupAirport: { type: String, default: "", uppercase: true, trim: true },
     category: { type: String, enum: TRIP_CATEGORIES, default: "Holiday Package", index: true },
     packageType: { type: String, enum: PACKAGE_TYPES, default: "Standard", index: true },
     climate: { type: String, enum: ["", ...CLIMATE_OPTIONS], default: "" },
@@ -107,4 +144,5 @@ TripSchema.index({ status: 1, basePrice: 1 });
 
 export type TripDoc = InferSchemaType<typeof TripSchema> & { _id: string };
 
+dropStaleModel("Trip", TripSchema);
 export default models.Trip || model("Trip", TripSchema);

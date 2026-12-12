@@ -298,6 +298,9 @@ export function isCustomDateTripCategory(category?: string) {
 }
 
 export const BOOKING_STATUSES = [
+  // Visa/permit missing for at least one traveller: saved without payment,
+  // the agency contacts the customer and converts it to a paid booking.
+  "enquired",
   "pending",
   "confirmed",
   "Advanced",
@@ -348,7 +351,7 @@ export const DEFAULT_SETTINGS = {
 
 
 
-export const CREDENTIOL_PLATFORM = ["CLOUDINARY", "WABIS_API", "RAZORPAY_API", "FLIGHT_API", "GEMINI_AI","META_API"] as const;
+export const CREDENTIOL_PLATFORM = ["CLOUDINARY", "WABIS_API", "RAZORPAY_API", "FLIGHT_API", "GEMINI_AI", "META_API", "BREVO_EMAIL"] as const;
 
 
 export const SUBSCRIPTION_PLANS = [{

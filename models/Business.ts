@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { CREDENTIOL_PLATFORM } from "@/lib/constants";
 
 /** Platform registry for tenant businesses. This is intentionally not a
@@ -32,6 +33,8 @@ const BusinessSchema = new Schema({
     url: { type: String, trim: true, default: "" },
     webhookSecret: { type: String, trim: true, default: "" },
     alertEmail: { type: String, trim: true, lowercase: true, default: "" },
+    // Brevo: the verified sender address (name = sender name, alertEmail = copy to the agency).
+    senderEmail: { type: String, trim: true, lowercase: true, default: "" },
     merchantId: { type: String, trim: true, default: "" },
     browserKey: { type: String, trim: true, default: "" },
     signatureKey: { type: String, trim: true, default: "" },
@@ -75,4 +78,5 @@ const BusinessSchema = new Schema({
 }, { timestamps: true });
 
 export type BusinessDoc = InferSchemaType<typeof BusinessSchema> & { _id: string };
+dropStaleModel("Business", BusinessSchema);
 export default models.Business || model("Business", BusinessSchema);

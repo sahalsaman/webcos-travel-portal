@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       // non-terminal CurrentStatus. Only Success may advance to RetrieveBooking.
       if (pending.has(String(member.status))) {
         try {
-          await refreshFlightBookingStatus(FlightBookings.collection, { _id: member._id, businessId: business._id, transactionId: member.transactionId, supplierTui: member.supplierTui });
+          await refreshFlightBookingStatus(FlightBookings.collection, { _id: member._id, businessId: business._id, transactionId: member.transactionId, supplierTui: member.supplierTui, refTransactionId: (member as { refTransactionId?: number | null }).refTransactionId ?? null });
         } catch (error) {
           // A transient supplier error must not turn a paid itinerary into a
           // failed booking. The next poll retries the documented status call.

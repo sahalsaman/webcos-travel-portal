@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 /**
  * A white-label listing: a partner's resale of an admin package with their own
@@ -38,4 +39,5 @@ export type PartnerTripDoc = InferSchemaType<typeof PartnerTripSchema> & {
   _id: string;
 };
 
+dropStaleModel("PartnerTrip", PartnerTripSchema);
 export default models.PartnerTrip || model("PartnerTrip", PartnerTripSchema);

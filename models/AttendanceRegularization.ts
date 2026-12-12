@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 const AttendanceRegularizationSchema = new Schema(
   {
@@ -18,4 +19,5 @@ const AttendanceRegularizationSchema = new Schema(
 AttendanceRegularizationSchema.index({ employee: 1, date: 1 }, { unique: true });
 
 export type AttendanceRegularizationDoc = InferSchemaType<typeof AttendanceRegularizationSchema> & { _id: string };
+dropStaleModel("AttendanceRegularization", AttendanceRegularizationSchema);
 export default models.AttendanceRegularization || model("AttendanceRegularization", AttendanceRegularizationSchema);

@@ -1,3 +1,4 @@
+import { isCustomDateTripCategory } from "@/lib/constants";
 import { tenantModel } from "@/lib/tenant-db";
 import { connectDB } from "@/lib/db";
 import { serialize } from "@/lib/utils";
@@ -190,7 +191,7 @@ export async function getRecentBookings(limit = 8) {
       .sort({ createdAt: -1 })
       .limit(limit)
       .populate({ path: "trip", model: "Trip", select: "title destination" })
-      .populate({ path: "traveler", model: "User", select: "name email" })
+      .populate({ path: "traveler", model: "User", select: "name email phone" })
       .populate({ path: "partner", model: "Partner", select: "businessName" })
       .lean();
     return serialize(bookings);
@@ -208,10 +209,13 @@ export async function listTenantBookableTrips() {
   return safe(
     async () =>
       serialize(
-        await (await tenantModel(Trip)).find({ status: "active" })
+        // Manual bookings are for fixed departures only (the API refuses
+        // flexible-date packages, which need the customer's own travel date).
+        (await (await tenantModel(Trip)).find({ status: "active" })
           .sort({ startDate: 1, title: 1 })
-          .select("title destination basePrice availableSeats totalSeats startDate status")
-          .lean(),
+          .select("title destination basePrice availableSeats totalSeats startDate status category holidayPackage")
+          .lean<Array<{ category?: string; holidayPackage?: boolean | null }>>())
+          .filter((trip) => !(trip.holidayPackage ?? isCustomDateTripCategory(trip.category))),
       ),
     [],
   );
@@ -370,7 +374,7 @@ export async function listTenantBookings() {
   return safe(async () => {
     const bookings = await (await tenantModel(Booking)).find({})
       .sort({ createdAt: -1 })
-      .populate({ path: "trip", model: "Trip", select: "title destination holidayPackage startDate endDate totalSeats availableSeats" })
+      .populate({ path: "trip", model: "Trip", select: "title destination country holidayPackage startDate endDate totalSeats availableSeats" })
       .populate({ path: "traveler", model: "User", select: "name email" })
       .populate({ path: "partner", model: "Partner", select: "businessName" })
       .lean();

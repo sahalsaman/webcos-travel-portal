@@ -6,6 +6,7 @@ import { shortId } from "@/lib/utils";
 import Activity from "@/models/Activity";
 import ActivityBooking from "@/models/ActivityBooking";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
+import { activityChildPolicy, paxPricing } from "@/lib/child-pricing";
 
 export async function POST(request: Request) {
   try {
@@ -14,7 +15,9 @@ export async function POST(request: Request) {
     await connectDB();
     const activity = await (await tenantModel(Activity)).findOne({ _id: data.activityId, status: "active" }).lean();
     if (!activity) return fail("This activity is not available", 404);
-    const totalParticipants = data.adults + data.children;
+    const totalParticipants = data.adults + data.children + data.infants;
+    // Free children / infants and their prices come from the activity, never from the browser.
+    const pricing = paxPricing(activity.basePrice, activityChildPolicy(activity), { adults: data.adults, childrenWithoutBed: data.children, infants: data.infants });
     const bookingNumber = shortId("ACT-");
     const booking = await (await tenantModel(ActivityBooking)).create({
       ...data,
@@ -23,7 +26,8 @@ export async function POST(request: Request) {
       activityDate: new Date(`${data.activityDate}T00:00:00.000Z`),
       totalParticipants,
       unitPrice: activity.basePrice,
-      totalAmount: activity.basePrice * totalParticipants,
+      totalAmount: pricing.total,
+      priceLines: pricing.lines,
       bookingNumber,
     });
     await notifyAdminsAndEmployees({ type: "booking", title: "New activity booking", message: `${bookingNumber} · ${activity.title} · ${data.name}`, meta: { activityBookingId: String(booking._id), href: "/lms/activity-bookings" } }, "lms");

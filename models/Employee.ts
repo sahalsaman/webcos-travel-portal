@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { TENANT_PORTAL_PAGE_KEYS, EMPLOYEE_STATUSES } from "@/lib/constants";
 
 const EmployeeSchema = new Schema(
@@ -23,4 +24,5 @@ const EmployeeSchema = new Schema(
 
 export type EmployeeDoc = InferSchemaType<typeof EmployeeSchema> & { _id: string };
 
+dropStaleModel("Employee", EmployeeSchema);
 export default models.Employee || model("Employee", EmployeeSchema);

@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { LEAD_SOURCES, LEAD_STATUSES } from "@/lib/constants";
 
 const LeadSchema = new Schema(
@@ -23,4 +24,5 @@ const LeadSchema = new Schema(
 );
 
 export type LeadDoc = InferSchemaType<typeof LeadSchema> & { _id: string };
+dropStaleModel("Lead", LeadSchema);
 export default models.Lead || model("Lead", LeadSchema);

@@ -1,3 +1,4 @@
+import type { CREDENTIOL_PLATFORM } from "@/lib/constants";
 import { cache } from "react";
 import { headers } from "next/headers";
 import mongoose from "mongoose";
@@ -13,7 +14,7 @@ export interface BusinessRecord {
   domainConfig?: { domain?: string; cnameName?: string; cnameValue?: string; configuredAt?: Date | null };
   subscription?: { plan: string; status: "trial" | "active" | "past_due" | "cancelled"; amount: number; setupFee?: number; setupPaidAmount?: number; setupPaidAt?: Date | null; startedAt?: Date | null; currency: string; renewsAt?: Date | null };
   featureAccess?: { dashboard?: boolean; AiAssistant?: boolean; bookingsLms?: boolean; Inventory?: boolean; hrm?: boolean; finance?: boolean; orm?: boolean; reports?: boolean; marketingCampaigns?: boolean; settings?: boolean; site?: boolean; adminReminder?: boolean };
-  credentials?: Array<{ platform: "CLOUDINARY" | "WABIS_API" | "RAZORPAY_API" | "FLIGHT_API" | "GEMINI_AI" | "META_API"; name?: string; apikey?: string; secretKey?: string; url?: string; webhookSecret?: string; alertEmail?: string; merchantId?: string; browserKey?: string; signatureKey?: string; languageCode?: string; templates?: Partial<Record<"otp" | "booking" | "hotelBooking" | "reminder" | "experience", string>> }>;
+  credentials?: Array<{ platform: (typeof CREDENTIOL_PLATFORM)[number]; name?: string; senderEmail?: string; apikey?: string; secretKey?: string; url?: string; webhookSecret?: string; alertEmail?: string; merchantId?: string; browserKey?: string; signatureKey?: string; languageCode?: string; templates?: Partial<Record<"otp" | "booking" | "hotelBooking" | "reminder" | "experience", string>> }>;
 }
 
 export type BusinessCredential = NonNullable<BusinessRecord["credentials"]>[number];

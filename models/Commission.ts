@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { COMMISSION_STATUSES } from "@/lib/constants";
 
 /** Ledger entry created when a partner-driven booking is paid. */
@@ -25,4 +26,5 @@ export type CommissionDoc = InferSchemaType<typeof CommissionSchema> & {
   _id: string;
 };
 
+dropStaleModel("Commission", CommissionSchema);
 export default models.Commission || model("Commission", CommissionSchema);

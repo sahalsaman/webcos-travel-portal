@@ -106,20 +106,22 @@ export default function LeadsPage() {
             }),
           ]);
 
-        if (!leadsResponse.ok || !campaignsResponse.ok) {
-          throw new Error("Failed to fetch leads or campaigns");
+        if (!leadsResponse.ok) {
+          throw new Error("Failed to fetch leads");
         }
 
+        // Campaigns are optional: staff without campaign access still see their leads.
         const [leadsData, campaignsData] = await Promise.all([
           leadsResponse.json(),
-          campaignsResponse.json(),
+          campaignsResponse.ok ? campaignsResponse.json() : Promise.resolve([]),
         ]);
 
         // API routes return { success, data }, rather than a bare array.
         const leadRows = Array.isArray(leadsData) ? leadsData : leadsData.data;
-        const campaignRows = Array.isArray(campaignsData) ? campaignsData : campaignsData.data;
-        if (!Array.isArray(leadRows) || !Array.isArray(campaignRows)) {
-          throw new Error(leadsData.message || campaignsData.message || "Invalid leads or campaigns response");
+        const campaignRowsRaw = Array.isArray(campaignsData) ? campaignsData : campaignsData?.data;
+        const campaignRows = Array.isArray(campaignRowsRaw) ? campaignRowsRaw : [];
+        if (!Array.isArray(leadRows)) {
+          throw new Error(leadsData.message || "Invalid leads response");
         }
 
         if (!controller.signal.aborted) {

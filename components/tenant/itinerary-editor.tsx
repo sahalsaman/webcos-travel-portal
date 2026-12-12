@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PRICE_BASES, PRICE_BASIS_LABELS } from "@/lib/price-basis";
 import { Binoculars, BusFront, ChevronDown, Clock3, Hotel, Plus, Sparkles, Trash2, Utensils } from "lucide-react";
 import { Button } from "@/components/button";
 import { CloudinaryImageGallery } from "@/components/cloudinary-image-urls-field";
@@ -8,7 +9,8 @@ import { Input } from "@/components/input";
 import { Label } from "@/components/label";
 import { Select } from "@/components/select";
 import { Textarea } from "@/components/textarea";
-import type { InventoryAssetDTO, ItineraryHighlight, ItineraryItem } from "@/types";
+import type { ActivityDTO, InventoryAssetDTO, ItineraryHighlight, ItineraryItem } from "@/types";
+import { ActivityPicker } from "@/components/tenant/package-pricing-editor";
 
 export function emptyItineraryDay(day: number): ItineraryItem {
   return { day, title: "", description: "", specials: [], highlights: [], schedule: [], transports: [], hotels: [], meals: [], sightseeing: [], activity: [] };
@@ -29,8 +31,9 @@ export function normalizeItineraryDay(item: ItineraryItem, index: number): Itine
   };
 }
 
-export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [] }: { value: ItineraryItem[]; onChange: (items: ItineraryItem[]) => void; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[] }) {
+export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], activities = [], country = "" }: { value: ItineraryItem[]; onChange: (items: ItineraryItem[]) => void; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[]; activities?: ActivityDTO[]; country?: string }) {
   const [openDays, setOpenDays] = useState<Set<number>>(() => new Set([0]));
+  const [pickingDay, setPickingDay] = useState<number | null>(null);
   const updateDay = (index: number, update: Partial<ItineraryItem>) => onChange(value.map((day, dayIndex) => dayIndex === index ? { ...day, ...update } : day));
   const removeDay = (index: number) => {
     onChange(value.filter((_, dayIndex) => dayIndex !== index).map(normalizeItineraryDay));
@@ -79,13 +82,30 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [] }:
 
             <DayHighlightImages value={day.highlights ?? []} onChange={(highlights) => updateDay(dayIndex, { highlights })} />
 
-            <DayGroup icon={Hotel} title="Hotel" action="Add hotel" onAdd={() => updateDay(dayIndex, { hotels: [...(day.hotels ?? []), { hotel_id: "" }] })}>
+            <DayGroup icon={Hotel} title="Hotel options" action="Add hotel option" onAdd={() => updateDay(dayIndex, { hotels: [...(day.hotels ?? []), { hotel_id: "", isDefault: !(day.hotels ?? []).length, extraPrice: 0, priceBasis: "person" }] })}>
               {(day.hotels ?? []).map((hotel, hotelIndex) => {
                 const temporary = Boolean(hotel.temporary || (!referenceId(hotel.hotel_id) && hotel.name));
-                const updateHotel = (next: typeof hotel) => updateDay(dayIndex, { hotels: day.hotels?.map((item, index) => index === hotelIndex ? next : item) });
+                // Keep the option's default flag and price when the hotel itself changes.
+                const pricing = { isDefault: hotel.isDefault ?? hotelIndex === 0, extraPrice: hotel.extraPrice ?? 0, priceBasis: hotel.priceBasis ?? "person", cost: hotel.cost ?? 0 };
+                const inventoryHotel = hotels.find((item) => item._id === referenceId(hotel.hotel_id));
+                const rooms = (inventoryHotel?.rooms ?? []).filter((room) => room._id);
+                // Cost per person for the night = room rate ÷ 2 (twin sharing).
+                const roomCost = (room?: (typeof rooms)[number]) => Math.round(Number(room?.seasonalPrices?.[0]?.offerPrice || room?.seasonalPrices?.[0]?.price || room?.price || 0) / 2);
+                const updateHotel = (next: typeof hotel) => updateDay(dayIndex, { hotels: day.hotels?.map((item, index) => index === hotelIndex ? { ...pricing, ...next } : item) });
+                const isDefault = (day.hotels ?? []).some((item) => item.isDefault) ? Boolean(hotel.isDefault) : hotelIndex === 0;
+                const makeDefault = () => updateDay(dayIndex, { hotels: day.hotels?.map((item, index) => ({ ...item, isDefault: index === hotelIndex, ...(index === hotelIndex ? { extraPrice: 0 } : {}) })) });
                 return <ItemBox key={hotelIndex} onRemove={() => updateDay(dayIndex, { hotels: day.hotels?.filter((_, index) => index !== hotelIndex) })}>
-                  <label className="mb-3 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={temporary} onChange={(event) => updateHotel(event.target.checked ? { name: hotel.name ?? "", description: hotel.description ?? "", image: hotel.image ?? "", temporary: true } : { hotel_id: "" })} />Use a temporary hotel for this package</label>
-                  {temporary ? <div className="space-y-3"><Input required value={hotel.name ?? ""} onChange={(event) => updateHotel({ ...hotel, name: event.target.value, temporary: true, hotel_id: undefined })} placeholder="Temporary hotel name" /><Textarea value={hotel.description ?? ""} onChange={(event) => updateHotel({ ...hotel, description: event.target.value, temporary: true, hotel_id: undefined })} placeholder="Optional note for the travel team" /></div> : <Select required value={referenceId(hotel.hotel_id)} onChange={(event) => updateHotel({ hotel_id: event.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select hotel</option>{hotels.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</Select>}
+                  <label className="mb-3 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={temporary} onChange={(event) => updateHotel(event.target.checked ? { name: hotel.name ?? "", description: hotel.description ?? "", image: hotel.image ?? "", temporary: true, isDefault: hotel.isDefault, extraPrice: hotel.extraPrice, priceBasis: hotel.priceBasis } : { hotel_id: "", isDefault: hotel.isDefault, extraPrice: hotel.extraPrice, priceBasis: hotel.priceBasis })} />Use a temporary hotel for this package</label>
+                  {temporary ? <div className="space-y-3"><Input required value={hotel.name ?? ""} onChange={(event) => updateHotel({ ...hotel, name: event.target.value, temporary: true, hotel_id: undefined })} placeholder="Temporary hotel name" /><Textarea value={hotel.description ?? ""} onChange={(event) => updateHotel({ ...hotel, description: event.target.value, temporary: true, hotel_id: undefined })} placeholder="Optional note for the travel team" /></div> : <div className="grid gap-3 sm:grid-cols-2"><Select required value={referenceId(hotel.hotel_id)} onChange={(event) => { const picked = hotels.find((item) => item._id === event.target.value); const first = (picked?.rooms ?? []).find((room) => room._id); updateHotel({ hotel_id: event.target.value, isDefault: hotel.isDefault, extraPrice: hotel.extraPrice, priceBasis: hotel.priceBasis, room_id: first?._id ?? null, roomName: first ? first.name || first.category : "", cost: roomCost(first) }); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select hotel</option>{hotels.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</Select>{rooms.length ? <Select aria-label="Room category" value={hotel.room_id ?? ""} onChange={(event) => { const room = rooms.find((item) => item._id === event.target.value); updateHotel({ ...hotel, room_id: room?._id ?? null, roomName: room ? room.name || room.category : "", cost: roomCost(room) }); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Select room category</option>{rooms.map((room) => <option key={room._id} value={room._id}>{room.name || room.category} · ₹{Number(room.price || 0).toLocaleString("en-IN")} / night</option>)}</Select> : null}</div>}
+                  <div className="flex flex-wrap items-end gap-3"><div><label className="mb-1 block text-xs text-muted-foreground">Cost per person for this night (₹)</label><Input type="number" min={0} value={hotel.cost ?? 0} onChange={(event) => updateHotel({ ...hotel, cost: Math.max(0, Number(event.target.value) || 0) })} className="h-9 w-40" /></div><p className="pb-2 text-xs text-muted-foreground">{temporary ? "Enter the cost per person." : "Room rate ÷ 2 (twin sharing); you can change it."} The default hotel&apos;s cost is added to the package price.</p></div>
+                  {(day.hotels ?? []).length > 1 || !isDefault ? <div className="mt-3 flex flex-wrap items-end gap-3 border-t pt-3">
+                    <label className="flex items-center gap-2 text-sm font-medium"><input type="radio" name={`default-hotel-${dayIndex}`} checked={isDefault} onChange={makeDefault} className="size-4 accent-[var(--primary)]" />Default (included in package price)</label>
+                    {!isDefault ? <>
+                      <div><label className="mb-1 block text-xs text-muted-foreground">Extra price (₹)</label><Input type="number" step="1" value={hotel.extraPrice ?? 0} onChange={(event) => updateHotel({ ...hotel, extraPrice: Number(event.target.value) })} className="h-9 w-32" /></div>
+                      <div><label className="mb-1 block text-xs text-muted-foreground">Charged</label><Select value={hotel.priceBasis ?? "person"} onChange={(event) => updateHotel({ ...hotel, priceBasis: event.target.value })} className="h-9 w-48 rounded-md border border-input bg-background px-2 text-sm">{PRICE_BASES.map((basis) => <option key={basis} value={basis}>{PRICE_BASIS_LABELS[basis]}</option>)}</Select></div>
+                      <p className="pb-2 text-xs text-muted-foreground">Use a negative price for a cheaper hotel.</p>
+                    </> : <span className="pb-1 text-xs text-muted-foreground">Travellers can switch to the other options at an extra price.</span>}
+                  </div> : null}
                 </ItemBox>;
               })}
             </DayGroup>
@@ -105,10 +125,12 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [] }:
               ))}
             </DayGroup>
 
-            <DayGroup icon={Sparkles} title="Activities" action="Add activity" onAdd={() => updateDay(dayIndex, { activity: [...(day.activity ?? []), { name: "", description: "", image: "" }] })}>
+            <DayGroup icon={Sparkles} title="Activities" action="Add new activity" onAdd={() => updateDay(dayIndex, { activity: [...(day.activity ?? []), { name: "", description: "", image: "", price: 0 }] })} extra={<Button type="button" variant="outline" size="sm" onClick={() => setPickingDay(pickingDay === dayIndex ? null : dayIndex)}><Plus /> Select activity</Button>}>
+              {pickingDay === dayIndex ? <ActivityPicker activities={activities} country={country} onClose={() => setPickingDay(null)} onPick={(picked) => { updateDay(dayIndex, { activity: [...(day.activity ?? []), { activity_id: picked._id, name: picked.title, description: picked.shortDescription || picked.description || "", image: picked.images?.[0] ?? "", price: Number(picked.basePrice) || 0 }] }); setPickingDay(null); }} /> : null}
               {(day.activity ?? []).map((place, placeIndex) => (
                 <ItemBox key={placeIndex} onRemove={() => updateDay(dayIndex, { activity: day.activity?.filter((_, index) => index !== placeIndex) })}>
                   <div className="grid gap-3 sm:grid-cols-2"><Input required value={place.name} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, name: event.target.value } : entry) })} placeholder="Activity name" /><Input type="url" value={place.image} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, image: event.target.value } : entry) })} placeholder="Activity photo URL" /></div>
+                  <div className="flex flex-wrap items-end gap-3"><div><label className="mb-1 block text-xs text-muted-foreground">Cost per person (₹)</label><Input type="number" min={0} value={place.price ?? 0} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, price: Math.max(0, Number(event.target.value) || 0) } : entry) })} className="h-9 w-40" /></div><p className="pb-2 text-xs text-muted-foreground">{place.activity_id ? "From your activity inventory. " : ""}Added to the package price.</p></div>
                   <Textarea required value={place.description} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, description: event.target.value } : entry) })} placeholder="Short description of this activity" className="min-h-20" />
                 </ItemBox>
               ))}
@@ -144,8 +166,8 @@ function SpecialChips({ value, onChange }: { value: string[]; onChange: (items: 
   return <section className="rounded-xl border border-border/70 bg-secondary/20 p-4"><Label className="mb-1.5 block">What&apos;s special?</Label><div className="flex flex-wrap gap-2">{value.map((item) => <span key={item} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">{item}<button type="button" onClick={() => onChange(value.filter((entry) => entry !== item))} aria-label={`Remove ${item}`} className="ml-1 text-primary/70 hover:text-primary">×</button></span>)}</div><div className="mt-3 flex gap-2"><Input value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} placeholder="e.g. Sunrise viewpoint" /><Button type="button" variant="outline" onClick={add}>Add</Button></div></section>;
 }
 
-function DayGroup({ icon: Icon, title, action, onAdd, children }: { icon: typeof BusFront; title: string; action: string; onAdd: () => void; children: React.ReactNode }) {
-  return <div className="rounded-xl border border-border/70 bg-secondary/20 p-4"><div className="mb-3 flex items-center justify-between gap-3"><div className="flex items-center gap-2 font-semibold"><Icon className="size-4 text-primary" /> {title}</div><Button type="button" variant="outline" size="sm" onClick={onAdd}><Plus /> {action}</Button></div><div className="space-y-3">{children}</div></div>;
+function DayGroup({ icon: Icon, title, action, onAdd, extra, children }: { icon: typeof BusFront; title: string; action: string; onAdd: () => void; extra?: React.ReactNode; children: React.ReactNode }) {
+  return <div className="rounded-xl border border-border/70 bg-secondary/20 p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 font-semibold"><Icon className="size-4 text-primary" /> {title}</div><div className="flex flex-wrap gap-2">{extra}<Button type="button" variant="outline" size="sm" onClick={onAdd}><Plus /> {action}</Button></div></div><div className="space-y-3">{children}</div></div>;
 }
 
 function ItemBox({ onRemove, children }: { onRemove: () => void; children: React.ReactNode }) {

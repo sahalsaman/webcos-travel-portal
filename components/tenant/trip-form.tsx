@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { PackageAddonsEditor } from "@/components/tenant/package-addons-editor";
+import { AirportSelect } from "@/components/tenant/airport-select";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -15,7 +17,8 @@ import { resolveIncludedServices } from "@/components/package-service-icons";
 import { emptyItineraryDay, ItineraryEditor, normalizeItineraryDay } from "@/components/itinerary-editor";
 import { SupplierDrawer } from "@/components/supplier-drawer";
 import { CloudinaryImageUrlsField } from "@/components/cloudinary-image-urls-field";
-import type { DestinationDTO, InventoryAssetDTO, ItineraryItem, SupplierDTO, TripDTO } from "@/types";
+import type { ActivityDTO, ChildPolicyDTO, DestinationDTO, InventoryAssetDTO, ItineraryItem, PackageAddon, SupplierDTO, TripDTO } from "@/types";
+import { ChildPolicyEditor, DEFAULT_CHILD_POLICY, includedCosts, PriceBreakdownEditor } from "@/components/tenant/package-pricing-editor";
 
 function toDateInput(d?: string) {
   return d ? new Date(d).toISOString().slice(0, 10) : "";
@@ -59,7 +62,7 @@ function supplierId(value: TripDTO["supplier"]) {
   return typeof value === "string" ? value : value?._id ?? "";
 }
 
-export function TripForm({ trip, destinations = [], suppliers = [], hotels = [], vehicles = [] }: { trip?: TripDTO; destinations?: DestinationDTO[]; suppliers?: SupplierDTO[]; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[] }) {
+export function TripForm({ trip, destinations = [], suppliers = [], hotels = [], vehicles = [], activities = [] }: { trip?: TripDTO; destinations?: DestinationDTO[]; suppliers?: SupplierDTO[]; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[]; activities?: ActivityDTO[] }) {
   const router = useRouter();
   const editing = Boolean(trip);
   const [loading, setLoading] = useState(false);
@@ -79,7 +82,8 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
     startDate: toDateInput(trip?.startDate),
     endDate: toDateInput(trip?.endDate),
     pickupLocation: trip?.pickupLocation ?? "",
-    departureCities: (trip?.departureCities ?? []).join("\n"),
+    pickupMapUrl: trip?.pickupMapUrl ?? "",
+    pickupAirport: trip?.pickupAirport ?? "",
     category: normalizeTripCategory(trip?.category),
     packageType: trip?.packageType ?? "Standard" as PackageType,
     climate: trip?.climate ?? "",
@@ -102,11 +106,29 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
     permitDocuments: (trip?.permitDocuments ?? []).join("\n"),
     permitFee: trip?.permitFee ?? 0,
   });
+  const [addons, setAddons] = useState<PackageAddon[]>(trip?.addons ?? []);
   const [itinerary, setItinerary] = useState<ItineraryItem[]>(
     trip?.itinerary?.length
       ? trip.itinerary.map(normalizeItineraryDay)
       : [emptyItineraryDay(1)],
   );
+  const [childPolicy, setChildPolicy] = useState<ChildPolicyDTO>({ ...DEFAULT_CHILD_POLICY, ...trip?.childPolicy });
+  // New packages build their price from hotels & activities; existing ones keep their price until the agency opts in.
+  const [priceAuto, setPriceAuto] = useState(trip ? Boolean(trip.priceBreakdown?.auto) : true);
+  const [ownCost, setOwnCost] = useState(() => {
+    if (trip?.priceBreakdown?.auto) return Number(trip.priceBreakdown.ownCost) || 0;
+    const { hotelCost, activityCost } = includedCosts(trip?.itinerary ?? []);
+    return Math.max(0, Number(trip?.seasonalPrices?.[0]?.price ?? trip?.basePrice ?? 0) - hotelCost - activityCost);
+  });
+  const costs = includedCosts(itinerary);
+  // Auto mode: the Default season price = own costs + included hotels + activities.
+  function syncDefaultPrice(nextItinerary: ItineraryItem[], nextOwnCost: number, auto: boolean) {
+    if (!auto) return;
+    const included = includedCosts(nextItinerary);
+    const price = nextOwnCost + included.hotelCost + included.activityCost;
+    setForm((current) => ({ ...current, seasonalPrices: current.seasonalPrices.map((season, index) => index === 0 ? { ...season, price } : season) }));
+  }
+  const changeItinerary = (items: ItineraryItem[]) => { setItinerary(items); syncDefaultPrice(items, ownCost, priceAuto); };
   const savedDurationDays = initialDurationDays(trip);
   const [packageDuration, setPackageDuration] = useState(
     `${savedDurationDays} Days / ${savedDurationDays - 1} Night${savedDurationDays === 2 ? "" : "s"}`,
@@ -192,13 +214,16 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       description: form.description,
       basePrice: Number(form.seasonalPrices.find((season) => season.name === "Default")?.offerPrice || form.seasonalPrices.find((season) => season.name === "Default")?.price || form.basePrice),
       seasonalPrices: form.seasonalPrices,
+      childPolicy,
+      priceBreakdown: { auto: priceAuto, ownCost: priceAuto ? ownCost : 0, hotelCost: costs.hotelCost, activityCost: costs.activityCost },
       durationDays: Number(durationMatch[1]),
       totalSeats,
       availableSeats,
       startDate,
       endDate,
       pickupLocation: form.pickupLocation,
-      departureCities: lines(form.departureCities),
+      pickupMapUrl: form.pickupMapUrl.trim(),
+      pickupAirport: form.pickupAirport,
       category: form.category,
       packageType: form.packageType,
       climate: form.climate,
@@ -220,6 +245,7 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       permitDocuments: lines(form.permitDocuments),
       permitFee: Number(form.permitFee),
       tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
+      addons: addons.filter((addon) => addon.name.trim()).map((addon) => ({ ...addon, name: addon.name.trim(), price: Number(addon.price) || 0 })),
       itinerary: itinerary
         .filter((i) => i.title)
         .map((i, idx) => ({ ...i, day: idx + 1 })),
@@ -288,10 +314,21 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
               {TRIP_STATUSES.map((s) => <option key={s} value={s}>{s === "soldout" ? "Sold out" : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
             </Select>
           </div>
+            <PriceBreakdownEditor auto={priceAuto} ownCost={ownCost} hotelCost={costs.hotelCost} activityCost={costs.activityCost} onAuto={(auto) => { setPriceAuto(auto); syncDefaultPrice(itinerary, ownCost, auto); }} onOwnCost={(value) => { setOwnCost(value); syncDefaultPrice(itinerary, value, priceAuto); }} />
             <SeasonPriceEditor seasons={form.seasonalPrices} onChange={(seasonalPrices) => set("seasonalPrices", seasonalPrices)} />
+            <ChildPolicyEditor value={childPolicy} onChange={setChildPolicy} />
           <div>
             <Label className="mb-1.5 block">Pickup location</Label>
-            <Input value={form.pickupLocation} onChange={(e) => set("pickupLocation", e.target.value)} />
+            <Input value={form.pickupLocation} onChange={(e) => set("pickupLocation", e.target.value)} placeholder="e.g. Kochi" />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Pickup location (Google Maps link)</Label>
+            <Input type="url" value={form.pickupMapUrl} onChange={(e) => set("pickupMapUrl", e.target.value)} placeholder="https://maps.app.goo.gl/…" />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Pickup airport</Label>
+            <AirportSelect value={form.pickupAirport} onChange={(code) => set("pickupAirport", code)} />
+            <p className="mt-1 text-xs text-muted-foreground">Travellers who add flights fly into this airport.</p>
           </div>
           <div>
             <Label className="mb-1.5 block">Theme</Label>
@@ -320,11 +357,6 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
               Featured package
             </label>
           </div>
-          {form.country !== "India" ? <div className="sm:col-span-2">
-            <Label className="mb-1.5 block">Departure cities <RequiredMark /></Label>
-            <Textarea value={form.departureCities} onChange={(e) => set("departureCities", e.target.value)} placeholder={"Delhi\nMumbai\nKochi"} className="min-h-24" required />
-            <p className="mt-1 text-xs text-muted-foreground">Add one departure city per line. These cities appear in the customer booking dropdown.</p>
-          </div> : null}
           <div className="sm:col-span-2">
             <Label className="mb-1.5 block">Description</Label>
             <Textarea
@@ -418,7 +450,11 @@ export function TripForm({ trip, destinations = [], suppliers = [], hotels = [],
       </Card>
 
       <Card>
-        <CardContent className="p-6"><ItineraryEditor value={itinerary} onChange={setItinerary} hotels={hotels} vehicles={vehicles} /></CardContent>
+        <CardContent className="p-6"><ItineraryEditor value={itinerary} onChange={changeItinerary} hotels={hotels} vehicles={vehicles} activities={activities} country={form.country} /></CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-6"><PackageAddonsEditor value={addons} onChange={setAddons} /></CardContent>
       </Card>
 
       <div className="flex justify-end gap-3">

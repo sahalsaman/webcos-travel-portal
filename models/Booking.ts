@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { BOOKING_STATUSES, PAYMENT_STATUSES } from "@/lib/constants";
 
 const TravelerDetailsSchema = new Schema(
@@ -8,6 +9,8 @@ const TravelerDetailsSchema = new Schema(
     phone: { type: String, required: true },
     travellers: { type: Number, default: 1, min: 1 },
     departureCity: { type: String, default: "" },
+    // Where the traveller starts from (IATA airport code), used for flights.
+    fromAirport: { type: String, default: "" },
     adults: { type: Number, default: 1, min: 0 },
     childrenWithBed: { type: Number, default: 0, min: 0 },
     childrenWithoutBed: { type: Number, default: 0, min: 0 },
@@ -37,6 +40,22 @@ const BookingSchema = new Schema(
 
     travelerDetails: { type: TravelerDetailsSchema, required: true },
     travelCompliance: { visa:{type:ComplianceAnswerSchema,default:null}, permit:{type:ComplianceAnswerSchema,default:null} },
+    // Per traveller: [{ label, type: ADT|CHD|INF, visa?: {hasDocument, documents}, permit?: {...} }].
+    travellerCompliance: { type: Schema.Types.Mixed, default: null },
+    // Package + flights: the traveller asked for flights; held Benzy itineraries
+    // paid in the same Razorpay order (flightAmount is outside the package price).
+    wantsFlight: { type: Boolean, default: false },
+    flightAmount: { type: Number, default: 0, min: 0 },
+    flightTransactionIds: { type: [Number], default: [] },
+    flightStatus: { type: String, default: "" },
+    // Traveller's hotel choice per day and add-ons, priced from the package
+    // ([{ day, name, unitPrice, priceBasis, quantity, amount }]); extrasAmount is inside totalAmount.
+    hotelSelections: { type: Schema.Types.Mixed, default: [] },
+    addons: { type: Schema.Types.Mixed, default: [] },
+    extrasAmount: { type: Number, default: 0 },
+    // Package price per traveller type (adults, children, infants; free ones) — lib/child-pricing.ts.
+    packageAmount: { type: Number, default: 0 },
+    priceLines: { type: [{ type: { type: String }, label: String, count: Number, free: Number, unitPrice: Number, amount: Number, _id: false }], default: [] },
     visaFee: { type: Number, default: 0, min: 0 },
     permitFee: { type: Number, default: 0, min: 0 },
     complianceFee: { type: Number, default: 0, min: 0 },
@@ -62,6 +81,9 @@ const BookingSchema = new Schema(
     // Tracks whether this booking currently occupies fixed-departure inventory.
     // This makes payment verification and cancellation idempotent.
     inventoryReserved: { type: Boolean, default: false, index: true },
+    // Unpaid online checkouts release their seats after this time (lib/seat-holds.ts).
+    holdExpiresAt: { type: Date, default: null, index: true },
+    holdExpired: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
@@ -73,4 +95,5 @@ BookingSchema.index({ partner: 1, createdAt: -1 });
 
 export type BookingDoc = InferSchemaType<typeof BookingSchema> & { _id: string };
 
+dropStaleModel("Booking", BookingSchema);
 export default models.Booking || model("Booking", BookingSchema);

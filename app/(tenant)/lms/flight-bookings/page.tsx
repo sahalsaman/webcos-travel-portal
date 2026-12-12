@@ -41,6 +41,9 @@ export default async function FlightBookingsPage() {
         nationality: String(person.Nationality || ""), passportNo: String(person.PassportNo || ""), passportExpiry: String(person.PDOE || ""),
       })),
       ticket,
+      cancellation: record.cancellation ? { status: String((record.cancellation as Json).status || ""), message: String((record.cancellation as Json).message || ""), refundAmount: (record.cancellation as Json).refundAmount === null || (record.cancellation as Json).refundAmount === undefined ? null : Number((record.cancellation as Json).refundAmount), requestedBy: String((record.cancellation as Json).requestedBy || ""), requestedAt: (record.cancellation as Json).requestedAt ? new Date((record.cancellation as Json).requestedAt as Date).toISOString() : "" } : null,
+      refTransactionId: record.refTransactionId ? Number(record.refTransactionId) : null,
+      reissuedToTransactionId: record.reissuedToTransactionId ? Number(record.reissuedToTransactionId) : null,
       statusLog: ((record.statusLog || []) as Json[]).map((entry) => ({ at: entry.at ? new Date(entry.at as Date).toISOString() : "", by: String(entry.by || ""), field: String(entry.field || ""), from: String(entry.from || ""), to: String(entry.to || "") })),
     }) as FlightBookingView;
   });
@@ -51,7 +54,17 @@ export default async function FlightBookingsPage() {
         <h1 className="text-2xl font-bold">Flight bookings</h1>
         <p className="text-sm text-muted-foreground">Itineraries created through your Benzy flight integration. Open a booking to see its flights and travellers, refresh it from the airline, or correct its status.</p>
       </div>
-      {bookings.length ? <FlightBookingsTable bookings={bookings} siteUrl={business.siteUrl} /> : <EmptyState icon={Plane} title="No flight bookings" description="Bookings from the public flight booking flow appear here." />}
+      {bookings.length ? <FlightBookingsTable bookings={bookings} siteUrl={storefrontUrl(business.siteUrl)} /> : <EmptyState icon={Plane} title="No flight bookings" description="Bookings from the public flight booking flow appear here." />}
     </div>
   );
+}
+
+/**
+ * Website the reissue / e-ticket links open. In local development the agency's
+ * live website does not have unreleased pages, so links go to the local
+ * storefront (DEV_STOREFRONT_URL, default http://localhost:3000).
+ */
+function storefrontUrl(siteUrl: string) {
+  if (process.env.NODE_ENV === "production") return siteUrl;
+  return process.env.DEV_STOREFRONT_URL || "http://localhost:3000";
 }

@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { ACTIVITY_TYPE_STATUSES } from "@/lib/constants";
 
 const ActivityTypeSchema = new Schema({
@@ -12,4 +13,5 @@ const ActivityTypeSchema = new Schema({
 }, { timestamps: true });
 
 export type ActivityTypeDoc = InferSchemaType<typeof ActivityTypeSchema> & { _id: string };
+dropStaleModel("ActivityType", ActivityTypeSchema);
 export default models.ActivityType || model("ActivityType", ActivityTypeSchema);

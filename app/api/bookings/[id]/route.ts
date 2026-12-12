@@ -9,6 +9,7 @@ import Partner from "@/models/Partner";
 import Commission from "@/models/Commission";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { sendBookingWhatsApp } from "@/lib/wabis";
+import { queueEmail, sendPackageBookingEmail } from "@/lib/booking-emails";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -41,6 +42,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
       }, "lms");
       const trip = await (await tenantModel(Trip)).findById(booking.trip).select("title").lean();
       await sendBookingWhatsApp({ phone: booking.travelerDetails.phone, travelerName: booking.travelerDetails.name, bookingNumber: booking.bookingNumber, tripTitle: trip?.title ?? "your package", bookingStatus: status, travelStartDate: booking.travelStartDate });
+      const statusEmail = booking.toObject();
+      queueEmail(() => sendPackageBookingEmail(status === "cancelled" ? "cancelled" : status === "confirmed" ? "confirmed" : "status", statusEmail, trip?.title ?? "your package"));
     }
 
     // Cancelling a previously active booking: restore seats & reverse earnings.

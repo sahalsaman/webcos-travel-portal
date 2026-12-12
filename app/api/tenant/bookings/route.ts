@@ -13,6 +13,7 @@ import { getBusiness } from "@/lib/business";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { isFixedDepartureBookingClosed, syncFixedDepartureStatus } from "@/lib/fixed-departure-status";
 import { sendBookingWhatsApp } from "@/lib/wabis";
+import { queueEmail, sendPackageBookingEmail } from "@/lib/booking-emails";
 
 export async function POST(request: Request) {
   try {
@@ -38,12 +39,11 @@ export async function POST(request: Request) {
     const traveler = await (await tenantModel(User)).findOneAndUpdate(
       { email: travelerEmail },
       {
+        // Never rewrite an existing customer account (its phone is the OTP login).
         $setOnInsert: {
           email: travelerEmail,
           role: "tenant_traveler",
           businessId: business._id,
-        },
-        $set: {
           name: body.travelerDetails.name,
           phone: body.travelerDetails.phone,
         },
@@ -113,6 +113,8 @@ export async function POST(request: Request) {
       meta: { bookingId: String(booking._id), bookingNumber: booking.bookingNumber, status: booking.status, href: "/lms/bookings" },
     }, "lms");
     await sendBookingWhatsApp({ phone: booking.travelerDetails.phone, travelerName: booking.travelerDetails.name, bookingNumber: booking.bookingNumber, tripTitle: trip.destination || trip.title, bookingStatus: booking.status, travelStartDate: booking.travelStartDate });
+    const manualEmail = booking.toObject();
+    queueEmail(() => sendPackageBookingEmail(booking.status === "confirmed" || booking.paymentStatus === "paid" ? "confirmed" : "received", manualEmail, trip.title || trip.destination || "your trip"));
 
     return ok({ id: String(booking._id), bookingNumber }, 201);
   } catch (err) {

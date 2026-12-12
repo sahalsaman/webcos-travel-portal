@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { travelerProfileStatus, updateTravelerProfile } from "@/lib/guest-traveler";
 import * as data from "@/lib/data";
 import * as dashboard from "@/lib/dashboard";
-import { getTravelerAllBookings, getTravelerBookingDetail } from "@/lib/traveler-bookings";
+import { findTravelerFlightBooking, getTravelerAllBookings, getTravelerBookingDetail } from "@/lib/traveler-bookings";
+import { cancelFlightGroup, loadAfterSales } from "@/lib/flight-after-sales-service";
 import { getAuthorizedBookingConfirmation } from "@/lib/booking-confirmation";
 import { requireApiRole, handleError, ok, fail } from "@/lib/api";
 import { tenantModel } from "@/lib/tenant-db";
@@ -70,11 +72,23 @@ function agencyDateKey() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+/**
+ * Agent (B2B) prices are the agency's trade rates, and a package's cost breakdown
+ * (own costs & margin, hotel cost per night) shows its margin: never part of a
+ * public storefront response.
+ */
+const privatePricingKeys = new Set(["agentPrice", "priceBreakdown", "cost"]);
+function withoutPrivatePricing<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(withoutPrivatePricing) as T;
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !privatePricingKeys.has(key)).map(([key, item]) => [key, withoutPrivatePricing(item)])) as T;
+}
+
 export async function POST(request: Request) {
   try {
     const { operation, args } = z.object({ operation: z.string(), args: z.array(z.unknown()).max(4).default([]).transform(values => values.map(value => value === null ? undefined : value)) }).parse(await request.json());
     if (Object.hasOwn(operations, operation)) {
-      if (!cachedPublicOperations.has(operation)) return ok(await operations[operation as keyof typeof operations](args));
+      if (!cachedPublicOperations.has(operation)) return ok(withoutPrivatePricing(await operations[operation as keyof typeof operations](args)));
 
       // Resolve the business before reading cache so suspended or unknown
       // agencies never receive a previously cached storefront response.
@@ -85,9 +99,24 @@ export async function POST(request: Request) {
       const cached = await readPublicCache<unknown>(cacheKey);
       if (cached.hit) return ok(cached.value);
 
-      const response = await operations[operation as keyof typeof operations](args);
+      const response = withoutPrivatePricing(await operations[operation as keyof typeof operations](args));
       await writePublicCache(cacheKey, response);
       return ok(response);
+    }
+    if (operation === "getFlightAfterSales" || operation === "cancelFlightBooking") {
+      // Cancel / reissue for the signed-in traveller's own flight booking only.
+      const user = await requireApiRole(["tenant_traveler"]);
+      const transactionId = z.coerce.number().int().positive().parse(args[0]);
+      const booking = await findTravelerFlightBooking(user.id, transactionId);
+      if (!booking) return fail("Booking not found", 404);
+      try {
+        if (operation === "getFlightAfterSales") return ok((await loadAfterSales(booking as never)).options);
+        const me = await (await tenantModel(User)).findById(user.id).select("name").lean<{ name?: string }>();
+        const remarks = z.string().trim().max(200).optional().parse(args[1]) || "Cancelled by traveller";
+        return ok({ results: await cancelFlightGroup(booking as never, { by: "traveller", name: me?.name || "Traveller", userId: user.id }, remarks) });
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : "The airline system did not respond", 502);
+      }
     }
     if (operation === "getTravelerContact") {
       // The signed-in traveller's own contact details, to prefill booking forms.
@@ -98,6 +127,18 @@ export async function POST(request: Request) {
       const email = me.email && !/@phone\./i.test(me.email) ? me.email : "";
       const name = me.name && me.name !== "Pending traveler" ? me.name : "";
       return ok({ name, email, phone: me.phone ?? "" });
+    }
+    if (operation === "getTravelerProfileStatus") {
+      // Accounts made by phone sign-up or guest checkout have no real name/email yet.
+      const user = await requireApiRole(["tenant_traveler"]);
+      const status = await travelerProfileStatus(user.id);
+      return status ? ok(status) : fail("Traveller not found", 404);
+    }
+    if (operation === "updateTravelerProfile") {
+      const user = await requireApiRole(["tenant_traveler"]);
+      const input = z.object({ name: z.string().trim().min(2, "Enter your full name").max(80), email: z.string().trim().email("Enter a valid email").max(120) }).parse(args[0] ?? {});
+      try { await updateTravelerProfile(user.id, input); } catch (error) { return fail(error instanceof Error ? error.message : "Could not save", 409); }
+      return ok({ saved: true });
     }
     if (operation === "getTravelerAllBookings") {
       const user = await requireApiRole(["tenant_traveler"]);

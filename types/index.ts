@@ -68,7 +68,16 @@ export interface ItineraryHotel {
   description?: string;
   image?: string;
   temporary?: boolean;
+  isDefault?: boolean;
+  extraPrice?: number;
+  priceBasis?: string;
+  room_id?: string | null;
+  roomName?: string;
+  /** Cost per person for this night (room rate ÷ 2); the default option's cost is added to the package price. */
+  cost?: number;
 }
+
+export interface PackageAddon { _id?: string; name: string; image: string; description: string; price: number; priceBasis: string }
 
 export type ItineraryMeal = "breakfast" | "lunch" | "dinner";
 
@@ -79,10 +88,17 @@ export interface SightseeingPlace {
 }
 
 export interface ActivityItem {
+  /** Set when an existing inventory activity was selected. */
+  activity_id?: string | null;
   name: string;
   description: string;
   image: string;
+  /** Cost per person, added to the package price. */
+  price?: number;
 }
+
+export interface ChildPolicyDTO { freeChildren?: number; freeInfants?: number; childWithBedPrice?: number | null; childWithoutBedPrice?: number | null; infantPrice?: number | null; priceUnit?: "amount" | "percent" }
+export interface PriceBreakdownDTO { auto?: boolean; ownCost?: number; hotelCost?: number; activityCost?: number }
 
 export interface TripDTO {
   _id: string;
@@ -108,6 +124,8 @@ export interface TripDTO {
   supplierPackage?: boolean;
   supplier?: SupplierDTO | string | null;
   fixedPrice?: boolean;
+  childPolicy?: ChildPolicyDTO;
+  priceBreakdown?: PriceBreakdownDTO;
   basePrice: number;
   seasonalPrices?: Array<{ name: string; climate?: Climate | ""; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number }>;
   durationDays?: number;
@@ -116,6 +134,9 @@ export interface TripDTO {
   startDate: string;
   endDate: string;
   pickupLocation: string;
+  pickupMapUrl?: string;
+  addons?: PackageAddon[];
+  pickupAirport?: string;
   departureCities?: string[];
   category: TripCategory;
   packageType: PackageType;
@@ -167,6 +188,9 @@ export interface ActivityDTO {
   images: string[];
   basePrice: number;
   childPrice?: number;
+  freeChildren?: number;
+  freeInfants?: number;
+  infantPrice?: number | null;
   originalPrice: number;
   duration: string;
   highlights: string[];
@@ -291,7 +315,7 @@ export interface InventoryAssetDTO {
   taxLabel?: string;
   taxPercentage?: number;
   facilities: string[];
-  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; capacity: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; seasonalPrices?: Array<{ name: string; startDate?: string; endDate?: string; mealPlan?: string; adultPrice?: number; childPrice?: number; extraAdultPrice?: number; price: number; offerPrice?: number; agentPrice?: number }>; agentPrice?: number; amenities: string[] }>;
+  rooms?: Array<{ _id?: string; name?: string; description?: string; category: string; roomType?: string; bedType?: string; viewType?: string; capacity: number; freeChildren?: number; numberOfRooms: number; availableRooms?: number; occupiedRooms?: number; reservedRooms?: number; maintenanceRooms?: number; price: number; seasonalPrices?: Array<{ name: string; startDate?: string; endDate?: string; mealPlan?: string; adultPrice?: number; childPrice?: number; extraAdultPrice?: number; extraBedPrice?: number; price: number; offerPrice?: number; agentPrice?: number }>; agentPrice?: number; amenities: string[] }>;
   additianalInclude?: Array<{ _id?: string; name: string; description: string; price: number }>;
   createdAt: string;
 }

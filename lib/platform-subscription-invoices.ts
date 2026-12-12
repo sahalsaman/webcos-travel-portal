@@ -1,4 +1,7 @@
 import type { Model } from "mongoose";
+import { queueEmail } from "@/lib/brevo";
+import { invoiceNumber } from "@/lib/platform-billing";
+import { sendSubscriptionInvoiceEmail } from "@/lib/platform-emails";
 
 const billingMonth = (date = new Date()) => date.toISOString().slice(0, 7);
 
@@ -17,7 +20,7 @@ function dueThisMonth(startedAt: Date, now: Date) {
 export async function generateDueSubscriptionInvoices(Business: Model<any>, Invoice: Model<any>, now = new Date()) {
   const month = billingMonth(now);
   const businesses = await Business.find({ provisioned: true, status: "active" })
-    .select("subscription")
+    .select("subscription name slug hosts businessEmail")
     .lean();
 
   for (const business of businesses) {
@@ -34,5 +37,7 @@ export async function generateDueSubscriptionInvoices(Business: Model<any>, Invo
     const setupFee = firstInvoice ? Math.max(0, Number(subscription.setupFee || 0) - Number(subscription.setupPaidAmount || 0)) : 0;
     const monthlyAmount = Number(subscription.amount || 0);
     await Invoice.create({ business: business._id, month, plan: subscription.plan, monthlyAmount, setupFee, carryForward, totalAmount: monthlyAmount + setupFee + carryForward });
+    const agency = { name: String(business.name || ""), slug: String(business.slug || ""), hosts: business.hosts as string[] | undefined, businessEmail: business.businessEmail as string | undefined };
+    queueEmail(() => sendSubscriptionInvoiceEmail("new", agency, { month, number: invoiceNumber(agency.slug, month), plan: subscription.plan, monthlyAmount, setupFee, carryForward, totalAmount: monthlyAmount + setupFee + carryForward }));
   }
 }

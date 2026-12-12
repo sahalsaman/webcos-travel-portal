@@ -1,9 +1,11 @@
 import { tenantModel } from "@/lib/tenant-db";
+import { bookingTravelerId } from "@/lib/booking-traveler";
+import { releaseExpiredSeatHolds, seatHoldExpiry } from "@/lib/seat-holds";
 import { randomBytes } from "crypto";
 import { connectDB } from "@/lib/db";
 import { ok, fail, handleError, currentUser } from "@/lib/api";
 import { bookingSchema } from "@/lib/validations";
-import { calculateCommission } from "@/lib/commission";
+import { packagePrice } from "@/lib/commission";
 import { shortId } from "@/lib/utils";
 import {
   createOrder,
@@ -11,10 +13,10 @@ import {
 } from "@/lib/razorpay";
 import "@/models";
 import Trip from "@/models/Trip";
+import Hotel from "@/models/Hotel";
 import PartnerTrip from "@/models/PartnerTrip";
 import Booking from "@/models/Booking";
 import Payment from "@/models/Payment";
-import User from "@/models/User";
 import { getSettings } from "@/models/Settings";
 import { isCustomDateTripCategory } from "@/lib/constants";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
@@ -22,6 +24,11 @@ import { getBusiness } from "@/lib/business";
 import { isFixedDepartureBookingClosed, syncFixedDepartureStatus } from "@/lib/fixed-departure-status";
 import { sendBookingWhatsApp } from "@/lib/wabis";
 import { activeSeasonPrice, type SeasonalPrice } from "@/lib/seasonal-price";
+import { evaluateCompliance } from "@/lib/package-compliance";
+import { packageExtras } from "@/lib/package-extras";
+import { queueEmail, sendPackageBookingEmail } from "@/lib/booking-emails";
+import { heldFlightGroup, linkFlightsToPackage, PackageFlightError } from "@/lib/package-flight";
+import Lead from "@/models/Lead";
 
 export async function POST(request: Request) {
   try {
@@ -40,8 +47,13 @@ export async function POST(request: Request) {
     if (trip.status === "completed") return fail("This fixed departure has completed and is no longer available", 404);
     if (isFixedDepartureBookingClosed(trip)) return fail("Bookings are closed because this fixed departure has started", 409);
     if (trip.status !== "active") return fail("This package is not available for booking", 404);
-    for(const kind of ["visa","permit"] as const){const required=kind==="visa"?trip.visaRequired:trip.permitRequired;if(!required)continue;const answer=body.travelCompliance?.[kind];if(!answer)return fail(`${kind === "visa" ? "Visa" : "Permit"} information is required`,422);if(!answer.hasDocument){const wanted=(kind==="visa"?trip.visaDocuments:trip.permitDocuments)??[];const uploaded=new Set(answer.documents.map((document)=>document.label));if(wanted.some((label:string)=>!uploaded.has(label)))return fail(`Upload all required ${kind} documents`,422)}}
+    const compliance = evaluateCompliance(trip, body);
+    if (compliance.error) return fail(compliance.error, 422);
+    // Package + flights: one payment, so flights need the online gateway.
+    if (body.flight && (compliance.enquiry || body.bookingMode === "offline")) return fail("Flights can be added only to an online-paid booking", 422);
     const customDate = trip.holidayPackage ?? isCustomDateTripCategory(trip.category);
+    // Seats of abandoned online checkouts come back before availability is checked.
+    if (await releaseExpiredSeatHolds(business._id)) trip.availableSeats = Number((await (await tenantModel(Trip)).findById(trip._id).select("availableSeats").lean<{ availableSeats?: number }>())?.availableSeats ?? trip.availableSeats);
     if (!customDate && trip.availableSeats < body.seats) {
       return fail(`Only ${trip.availableSeats} seat(s) left`, 409);
     }
@@ -65,23 +77,34 @@ export async function POST(request: Request) {
     const bookingDate = body.travelStartDate ? new Date(`${body.travelStartDate}T12:00:00`) : new Date(trip.startDate);
     const season = activeSeasonPrice(trip.seasonalPrices as SeasonalPrice[] | undefined, bookingDate);
     const settings = await getSettings();
-    const breakdown = calculateCommission({
-      basePrice: season?.displayPrice ?? trip.basePrice,
+    const breakdown = packagePrice({
+      adultPrice: season?.displayPrice ?? trip.basePrice,
       commission,
+      policy: trip.childPolicy,
+      pax: body.travelerDetails,
       seats: body.seats,
       config: {
         platformFeePercent: settings.platformFeePercent,
         platformFeeFlat: settings.platformFeeFlat,
       },
     });
-    const visaFee = trip.visaRequired && body.travelCompliance?.visa?.hasDocument === false ? Number(trip.visaFee || 0) : 0;
-    const permitFee = trip.permitRequired && body.travelCompliance?.permit?.hasDocument === false ? Number(trip.permitFee || 0) : 0;
-    const complianceFee = (visaFee + permitFee) * body.seats;
+    const packageOnly = breakdown.travelerPays;
+    // Visa/permit fees apply only to travellers without the document — and those
+    // bookings are enquiries (no online payment); the amount is the agency's estimate.
+    const visaFee = compliance.missing.visa ? Number(trip.visaFee || 0) : 0;
+    const permitFee = compliance.missing.permit ? Number(trip.permitFee || 0) : 0;
+    const complianceFee = visaFee * compliance.missing.visa + permitFee * compliance.missing.permit;
     const activityAmount = Number(body.activityAmount || 0);
     breakdown.travelerPays += complianceFee;
     breakdown.adminReceives += complianceFee;
     breakdown.travelerPays += activityAmount;
     breakdown.adminReceives += activityAmount;
+    // Hotel upgrades and add-ons chosen by the traveller, priced from the package.
+    const priced = await (await tenantModel(Trip)).findById(trip._id).select("itinerary.day itinerary.title itinerary.hotels addons")
+      .populate({ path: "itinerary.hotels.hotel_id", model: await tenantModel(Hotel), select: "name", strictPopulate: false }).lean();
+    const extras = packageExtras((priced ?? {}) as never, body, body.travelerDetails);
+    breakdown.travelerPays += extras.amount;
+    breakdown.adminReceives += extras.amount;
 
     const bookingNumber = shortId("VOI-");
     const confirmationToken = randomBytes(24).toString("hex");
@@ -95,36 +118,16 @@ export async function POST(request: Request) {
     const configuredDuration = (configuredDays - 1) * 86_400_000;
     const travelEndDate = new Date(travelStartDate.getTime() + configuredDuration);
 
-    let travelerId: string;
-    if (user?.role === "tenant_traveler") {
-      const traveler = await (await tenantModel(User)).findByIdAndUpdate(
-        user.id,
-        {
-          $set: {
-            name: travelerDetails.name,
-            phone: travelerDetails.phone,
-          },
-        },
-        { returnDocument: "after" },
-      );
-      travelerId = String(traveler?._id ?? user.id);
-    } else {
-      const traveler = await (await tenantModel(User)).findOneAndUpdate(
-        { email: travelerDetails.email },
-        {
-          $setOnInsert: {
-            email: travelerDetails.email,
-            role: "tenant_traveler",
-            businessId: business._id,
-          },
-          $set: {
-            name: travelerDetails.name,
-            phone: travelerDetails.phone,
-          },
-        },
-        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
-      );
-      travelerId = String(traveler._id);
+    const travelerId = await bookingTravelerId(user, travelerDetails, business._id);
+
+    if (compliance.enquiry) {
+      return ok(await createEnquiry({ extras, business, trip, body, bookingNumber, travelerId, travelerDetails, travelStartDate, travelEndDate, breakdown, visaFee, permitFee, complianceFee, activityAmount, compliance, partnerId, partnerTripId }));
+    }
+
+    let heldFlights: Awaited<ReturnType<typeof heldFlightGroup>> | null = null;
+    if (body.flight) {
+      try { heldFlights = await heldFlightGroup(business._id, body.flight.transactionId, body.flight.tui); }
+      catch (flightError) { if (flightError instanceof PackageFlightError) return fail(flightError.message, 409); throw flightError; }
     }
 
     let inventoryReserved = false;
@@ -150,7 +153,7 @@ export async function POST(request: Request) {
         partner: partnerId,
         partnerTrip: partnerTripId,
         travelerDetails,
-        travelCompliance: body.travelCompliance,
+        travelCompliance: compliance.travelCompliance,
         visaFee,
         permitFee,
         complianceFee,
@@ -163,6 +166,8 @@ export async function POST(request: Request) {
         platformFee: breakdown.platformFee,
         sellingPrice: breakdown.sellingPrice,
         totalAmount: breakdown.travelerPays,
+        packageAmount: packageOnly,
+        priceLines: breakdown.priceLines,
         partnerEarnings: breakdown.partnerEarns,
         adminEarnings: breakdown.adminReceives,
         status: "pending",
@@ -179,6 +184,20 @@ export async function POST(request: Request) {
       throw error;
     }
 
+    // Driver write: a long-running dev server's cached schema may predate these fields.
+    await (await tenantModel(Booking)).collection.updateOne({ _id: booking._id, businessId: business._id }, { $set: {
+      travellerCompliance: compliance.travellerCompliance ?? null,
+      wantsFlight: Boolean(body.wantsFlight || heldFlights),
+      flightAmount: heldFlights?.amount ?? 0,
+      flightTransactionIds: heldFlights?.transactionIds ?? [],
+      flightStatus: heldFlights ? "held" : "",
+      hotelSelections: extras.hotels,
+      addons: extras.addons,
+      extrasAmount: extras.amount,
+      // Online checkouts hold their seats for a limited time (lib/seat-holds.ts).
+      ...(body.bookingMode === "offline" || !inventoryReserved ? {} : { holdExpiresAt: seatHoldExpiry() }),
+    } });
+
     await notifyAdminsAndEmployees({
       type: "booking",
       title: "New booking received",
@@ -193,19 +212,25 @@ export async function POST(request: Request) {
       const payment = await (await tenantModel(Payment)).create({ businessId: business._id, booking: booking._id, amount: breakdown.travelerPays, status: "created", notes: { offline: true, confirmationToken } });
       booking.payment = payment._id;
       await booking.save();
+      // Online checkouts get their email once the payment is confirmed (payments/verify, webhook).
+      const receivedEmail = { ...booking.toObject(), confirmationToken };
+      queueEmail(() => sendPackageBookingEmail("received", receivedEmail, trip.title || trip.destination || "your trip", business));
       return ok({ bookingId: String(booking._id), bookingNumber, amount: breakdown.travelerPays, confirmationToken, offline: true });
     }
 
     // Online booking: create the Razorpay order (or use demo mode locally).
     if (gateway.configured) {
       try {
-        const order = await createOrder(breakdown.travelerPays, bookingNumber);
+        // One order for the package and any held flights (flight amount = stored NetAmount).
+        const payable = breakdown.travelerPays + (heldFlights?.amount ?? 0);
+        const order = await createOrder(payable, bookingNumber);
         if (order?.id) {
+          if (heldFlights) await linkFlightsToPackage(business._id, heldFlights.members, booking._id, order.id);
           const payment = await (await tenantModel(Payment)).create({
             businessId: business._id,
             booking: booking._id,
             razorpayOrderId: order.id,
-            amount: breakdown.travelerPays,
+            amount: payable,
             status: "created",
             notes: { confirmationToken },
           });
@@ -215,7 +240,9 @@ export async function POST(request: Request) {
           return ok({
             bookingId: String(booking._id),
             bookingNumber,
-            amount: breakdown.travelerPays,
+            amount: payable,
+            packageAmount: breakdown.travelerPays,
+            flightAmount: heldFlights?.amount ?? 0,
             razorpayOrderId: order.id,
             keyId: gateway.keyId,
             confirmationToken,
@@ -232,4 +259,56 @@ export async function POST(request: Request) {
   } catch (err) {
     return handleError(err);
   }
+}
+
+/**
+ * Visa / permit missing for at least one traveller: save the booking as an
+ * enquiry (no seats held, no payment) with every traveller's documents, open a
+ * website lead and tell the agency to contact the customer.
+ */
+async function createEnquiry(input: {
+  extras: ReturnType<typeof packageExtras>;
+  business: Awaited<ReturnType<typeof getBusiness>>;
+  trip: { _id: unknown; title?: string; destination?: string };
+  body: ReturnType<typeof bookingSchema.parse>;
+  bookingNumber: string; travelerId: string;
+  travelerDetails: { name: string; email: string; phone: string; travellers: number } & Record<string, unknown>;
+  travelStartDate: Date; travelEndDate: Date;
+  breakdown: ReturnType<typeof packagePrice>;
+  visaFee: number; permitFee: number; complianceFee: number; activityAmount: number;
+  compliance: Extract<ReturnType<typeof evaluateCompliance>, { error: null }>;
+  partnerId: string | null; partnerTripId: string | null;
+}) {
+  const { business, trip, body, bookingNumber, travelerDetails, breakdown, compliance } = input;
+  const Bookings = await tenantModel(Booking);
+  const booking = await Bookings.create({
+    businessId: business._id, bookingNumber, trip: trip._id, traveler: input.travelerId, partner: input.partnerId, partnerTrip: input.partnerTripId,
+    travelerDetails, travelCompliance: compliance.travelCompliance, visaFee: input.visaFee, permitFee: input.permitFee, complianceFee: input.complianceFee,
+    activityAmount: input.activityAmount, seats: body.seats, travelStartDate: input.travelStartDate, travelEndDate: input.travelEndDate,
+    basePrice: breakdown.basePrice, commission: breakdown.commission, platformFee: breakdown.platformFee, sellingPrice: breakdown.sellingPrice,
+    totalAmount: breakdown.travelerPays, packageAmount: breakdown.priceLines.reduce((sum, line) => sum + line.amount, 0), priceLines: breakdown.priceLines, partnerEarnings: breakdown.partnerEarns, adminEarnings: breakdown.adminReceives,
+    status: "pending", paymentStatus: "created", inventoryReserved: false,
+  });
+  // Driver write so "enquired" and the per-traveller answers survive an older cached schema.
+  await Bookings.collection.updateOne({ _id: booking._id, businessId: business._id }, { $set: { status: "enquired", hotelSelections: input.extras.hotels, addons: input.extras.addons, extrasAmount: input.extras.amount, travellerCompliance: compliance.travellerCompliance ?? null, wantsFlight: Boolean(body.wantsFlight), flightStatus: "" } });
+
+  const who = (compliance.travellerCompliance ?? []).filter((traveller) => traveller.visa?.hasDocument === false || traveller.permit?.hasDocument === false).map((traveller) => (traveller.name ? `${traveller.label} (${traveller.name})` : traveller.label));
+  const needs = [compliance.missing.visa ? `visa for ${compliance.missing.visa}` : "", compliance.missing.permit ? `permit for ${compliance.missing.permit}` : ""].filter(Boolean).join(" and ");
+  try {
+    await (await tenantModel(Lead)).create({
+      businessId: business._id, leadNumber: shortId("LD-"), customerName: travelerDetails.name, email: travelerDetails.email, phone: travelerDetails.phone,
+      destination: trip.destination || trip.title || "", travelDate: input.travelStartDate, travelers: body.seats, budget: breakdown.travelerPays,
+      source: "Website", status: "new",
+      notes: `Package enquiry ${bookingNumber} (${trip.title ?? "package"}): ${needs} traveller(s) need assistance${who.length ? ` — ${who.join(", ")}` : ""}. Documents are attached to the booking.${body.wantsFlight ? " Customer also wants flights." : ""}`,
+    });
+  } catch (leadError) { console.error("[booking] enquiry lead failed", leadError); }
+
+  await notifyAdminsAndEmployees({
+    type: "booking",
+    title: "New visa / permit enquiry",
+    message: `${bookingNumber} · ${trip.title ?? "Package"} · ${travelerDetails.name} · ${needs} traveller(s) need assistance${body.wantsFlight ? " · wants flights" : ""}`,
+    meta: { bookingId: String(booking._id), bookingNumber, href: "/lms/bookings" },
+  }, "lms");
+  queueEmail(() => sendPackageBookingEmail("enquiry", { bookingNumber, status: "enquired", seats: body.seats, totalAmount: breakdown.travelerPays, travelStartDate: input.travelStartDate, travelEndDate: input.travelEndDate, travelerDetails, priceLines: breakdown.priceLines }, trip.title || trip.destination || "your trip", business));
+  return { enquiry: true, bookingId: String(booking._id), bookingNumber };
 }

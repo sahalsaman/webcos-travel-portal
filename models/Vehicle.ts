@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 const VehicleSchema = new Schema({
   businessId: { type: Schema.Types.ObjectId, ref: "Business", required: true },
@@ -28,4 +29,5 @@ const VehicleSchema = new Schema({
 
 VehicleSchema.index({ supplier: 1, name: 1 });
 export type VehicleDoc = InferSchemaType<typeof VehicleSchema> & { _id: string };
+dropStaleModel("Vehicle", VehicleSchema);
 export default models.Vehicle || model("Vehicle", VehicleSchema);

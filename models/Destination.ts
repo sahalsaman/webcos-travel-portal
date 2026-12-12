@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { DESTINATION_STATUSES } from "@/lib/constants";
 
 
@@ -26,4 +27,5 @@ DestinationSchema.index({ status: 1, countryCode: 1, popular: -1 });
 
 export type DestinationDoc = InferSchemaType<typeof DestinationSchema> & { _id: string };
 
+dropStaleModel("Destination", DestinationSchema);
 export default models.Destination || model("Destination", DestinationSchema);

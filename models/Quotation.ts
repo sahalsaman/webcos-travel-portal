@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { QUOTATION_STATUSES } from "@/lib/constants";
 
 const QuotationItemSchema = new Schema(
@@ -43,4 +44,5 @@ const QuotationSchema = new Schema(
 
 export type QuotationDoc = InferSchemaType<typeof QuotationSchema> & { _id: string };
 
+dropStaleModel("Quotation", QuotationSchema);
 export default models.Quotation || model("Quotation", QuotationSchema);

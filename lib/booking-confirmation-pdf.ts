@@ -174,7 +174,7 @@ function firstPage(booking: BookingConfirmation, brand: { name: string; siteUrl:
     line(fitText(booking.travelerDetails.phone, 36), 64, 508, 8, false, INK),
     line("PAYMENT SUMMARY", 314, 575, 9, false, primary),
     line(money(booking.totalAmount), 314, 540, 23, false, primary),
-    line(`${money(booking.sellingPrice)} per traveler x ${booking.seats}`, 314, 523, 8, false, MUTED),
+    line(priceSummary(booking, money), 314, 523, 8, false, MUTED),
     line(`STATUS - ${booking.paymentStatus.toUpperCase()}`, 314, 500, 8, false, primary),
   ];
   return { commands, y: 458 };
@@ -222,4 +222,11 @@ export function createBookingConfirmationPdf(booking: BookingConfirmation, brand
     ? { image: voibeeWatermark, width: 350, height: Math.round(350 * voibeeWatermark.height / voibeeWatermark.width), opacity: 0.055 }
     : undefined;
   return buildMultiPagePdf(pages, watermark);
+}
+
+/** "₹X per traveler x N", or the traveller types when children / infants are priced differently. */
+function priceSummary(booking: { sellingPrice: number; seats: number; priceLines?: Array<{ type: string; label: string; count: number; free: number }> }, money: (value: number) => string) {
+  const lines = booking.priceLines ?? [];
+  if (!lines.some((entry) => entry.type !== "adult")) return `${money(booking.sellingPrice)} per traveler x ${booking.seats}`;
+  return lines.map((entry) => `${entry.count} ${entry.label.toLowerCase()}${entry.free ? ` (${entry.free} free)` : ""}`).join(", ").slice(0, 60);
 }

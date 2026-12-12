@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { NOTIFICATION_TYPES } from "@/lib/constants";
 
 const NotificationSchema = new Schema(
@@ -25,4 +26,5 @@ export type NotificationDoc = InferSchemaType<typeof NotificationSchema> & {
   _id: string;
 };
 
+dropStaleModel("Notification", NotificationSchema);
 export default models.Notification || model("Notification", NotificationSchema);

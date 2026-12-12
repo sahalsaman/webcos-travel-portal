@@ -1,7 +1,7 @@
 "use client";
 import { DataTable } from "@/components/data-table";
 
-import { CalendarCheck, Search,Share2,Download,Pencil } from "lucide-react";
+import { CalendarCheck, Search,Share2,Download,Pencil,Eye } from "lucide-react";
 import {
   BookingFilters,
   bookingTripStates,
@@ -18,6 +18,7 @@ import { formatDate, formatINR } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { useBusinessBrand } from "@/components/business-brand";
 import { TableRowActions } from "@/components/table-row-actions";
+import { BookingViewDrawer } from "@/components/tenant/booking-view-drawer";
 import { toast } from "sonner";
 
 export interface TenantBookingRow {
@@ -27,20 +28,30 @@ export interface TenantBookingRow {
     _id: string;
     title: string;
     destination: string;
+    country?: string;
     holidayPackage?: boolean;
     startDate?: string;
     endDate?: string;
     totalSeats?: number;
     availableSeats?: number;
   };
-  traveler?: { name: string; email: string };
+  traveler?: { _id?: string; name: string; email: string };
   partner?: { businessName: string } | null;
-  travelerDetails: { name?: string; email?: string; phone: string; travellers?: number; notes?: string };
+  travelerDetails: { name?: string; email?: string; phone: string; travellers?: number; notes?: string; departureCity?: string; fromAirport?: string; adults?: number; childrenWithBed?: number; childrenWithoutBed?: number; infants?: number };
   seats: number;
   totalAmount: number;
   partnerEarnings: number;
   status: string;
   paymentStatus: string;
+  travellerCompliance?: Array<{ label: string; name?: string; type: string; visa?: ComplianceAnswer; permit?: ComplianceAnswer }> | null;
+  travelCompliance?: { visa?: ComplianceAnswer | null; permit?: ComplianceAnswer | null } | null;
+  wantsFlight?: boolean;
+  hotelSelections?: Array<{ day: number; dayTitle?: string; name: string; isDefault: boolean; unitPrice: number; priceBasis: string; quantity: number; amount: number }>;
+  addons?: Array<{ id: string; name: string; unitPrice: number; priceBasis: string; quantity: number; amount: number }>;
+  extrasAmount?: number;
+  flightAmount?: number;
+  flightTransactionIds?: number[];
+  flightStatus?: string;
   travelStartDate?: string;
   travelEndDate?: string;
   createdAt: string;
@@ -57,6 +68,8 @@ function stateForBooking(booking: TenantBookingRow) {
     availableSeats: fixedDeparture ? booking.trip?.availableSeats : 0,
   });
 }
+
+type ComplianceAnswer = { hasDocument: boolean; documents?: Array<{ label: string; fileId: string; fileName: string }> };
 
 export function BookingRowActions({ id, bookingNumber, booking }: { id: string; bookingNumber: string; booking: TenantBookingRow }) {
   const brand = useBusinessBrand();
@@ -87,11 +100,13 @@ export function BookingRowActions({ id, bookingNumber, booking }: { id: string; 
     }
   }
 
-  return <TableRowActions label={`Actions for ${bookingNumber}`} actions={[
+  const [viewing, setViewing] = useState(false);
+  return <>{viewing ? <BookingViewDrawer booking={booking} onClose={() => setViewing(false)} /> : null}<TableRowActions label={`Actions for ${bookingNumber}`} actions={[
+    { key: "view", label: "View", icon: Eye, onClick: () => setViewing(true) },
     { key: "edit", label: "Edit", icon: Pencil, render: () => <EditBookingDrawer booking={booking} menuItem /> },
     { key: "downloadPdf", label: "Download PDF", icon: Download, href: `/api/bookings/${encodeURIComponent(bookingNumber)}/confirmation` },
     { key: "share", label: "Share", icon: Share2, onClick: shareBooking },
-  ]} />;
+  ]} /></>;
 }
 
 
@@ -165,7 +180,7 @@ export function TenantBookingsList({
         <Card>
           <CardContent className="overflow-x-auto p-0">
             <DataTable columns={[{key:"booking",header:"Booking"},{key:"package",header:"Package"},{key:"traveler",header:"Traveler"},{key:"source",header:"Source"},{key:"seats",header:"Seats"},{key:"amount",header:"Amount"},{key:"paymen",header:"Payment"},{key:"status",header:"Status"},{key:"action",header:"Action"}]} rows={[...([filteredBookings.map((booking) => (
-                ({id:String(booking._id),cells:[<div className="p-4"><p className="font-mono text-xs">{booking.bookingNumber}</p><p className="text-xs text-muted-foreground">{formatDate(booking.createdAt)}</p></div>,<div className="p-4">{booking.trip?.title ?? "—"}</div>,<div className="p-4"><p className="font-medium">{booking.traveler?.name || booking.travelerDetails?.name}</p><p className="text-xs text-muted-foreground">{booking.travelerDetails?.phone}</p></div>,<div className="p-4 text-muted-foreground">{booking.partner?.businessName ?? "Direct"}{booking.partner && booking.partnerEarnings ? <p className="text-xs">Comm: {formatINR(booking.partnerEarnings)}</p> : null}</div>,<div className="p-4">{booking.seats}</div>,<div className="p-4 font-medium">{formatINR(booking.totalAmount)}</div>,<div className="p-4"><StatusBadge status={booking.paymentStatus} /></div>,<div className="p-4"><BookingStatusSelect id={booking._id} status={booking.status} /></div>,<div className="p-4 text-right"><BookingRowActions id={booking._id} bookingNumber={booking.bookingNumber} booking={booking} /></div>]})
+                ({id:String(booking._id),cells:[<div className="p-4"><p className="font-mono text-xs">{booking.bookingNumber}</p><p className="text-xs text-muted-foreground">{formatDate(booking.createdAt)}</p></div>,<div className="p-4">{booking.trip?.title ?? "—"}</div>,<div className="p-4"><p className="font-medium">{booking.travelerDetails?.name || booking.traveler?.name}</p><p className="text-xs text-muted-foreground">{booking.travelerDetails?.phone}</p></div>,<div className="p-4 text-muted-foreground">{booking.partner?.businessName ?? "Direct"}{booking.partner && booking.partnerEarnings ? <p className="text-xs">Comm: {formatINR(booking.partnerEarnings)}</p> : null}</div>,<div className="p-4">{booking.seats}</div>,<div className="p-4 font-medium">{formatINR(booking.totalAmount)}{booking.flightAmount ? <p className="text-xs font-normal text-muted-foreground">+ flights {formatINR(booking.flightAmount)}{booking.flightStatus ? ` · ${booking.flightStatus}` : ""}</p> : booking.wantsFlight ? <p className="text-xs font-normal text-muted-foreground">Wants flights</p> : null}</div>,<div className="p-4"><StatusBadge status={booking.paymentStatus} /></div>,<div className="p-4"><BookingStatusSelect id={booking._id} status={booking.status} /></div>,<div className="p-4 text-right"><BookingRowActions id={booking._id} bookingNumber={booking.bookingNumber} booking={booking} /></div>]})
               ))].flat().filter(Boolean))]} />
           </CardContent>
         </Card>

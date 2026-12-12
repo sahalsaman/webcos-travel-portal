@@ -1,3 +1,4 @@
+import { queueEmail, sendFlightTicketEmail } from "@/lib/booking-emails";
 import { callBenzyFlight } from "@/lib/benzy-flight";
 
 type Json = Record<string, unknown>;
@@ -10,6 +11,8 @@ type FlightBookingRecord = {
   groupId?: string | null;
   paymentStatus?: string;
   status?: string;
+  // Set on a reissued (date-changed) booking: the TransactionID it replaces.
+  refTransactionId?: number | null;
 };
 type FlightBookingCollection = {
   updateOne: (filter: Json, update: Json) => Promise<{ modifiedCount?: number } | unknown>;
@@ -42,6 +45,16 @@ export async function flightBookingGroup(collection: FlightBookingCollection, bu
  * (PaymentStatus Success) a Failed/blank CurrentStatus is still "in progress":
  * their operations team settles it, and the customer must not retry or pay again.
  */
+/** Original TransactionID of a reissued booking, from RetrieveBooking Trips[].Journey[].RefTransactionID. */
+function supplierRefTransactionId(retrieved: Json) {
+  const trips = Array.isArray(retrieved.Trips) ? retrieved.Trips as Json[] : [];
+  for (const trip of trips) for (const journey of (Array.isArray(trip.Journey) ? trip.Journey as Json[] : [])) {
+    const ref = Number(journey.RefTransactionID || 0);
+    if (ref > 0) return ref;
+  }
+  return 0;
+}
+
 export async function refreshFlightBookingStatus(collection: Pick<FlightBookingCollection, "updateOne">, booking: FlightBookingRecord) {
   const supplierStatus = await callBenzyFlight("itinerary-status", {
     TransactionID: booking.transactionId,
@@ -62,6 +75,21 @@ export async function refreshFlightBookingStatus(collection: Pick<FlightBookingC
     await collection.updateOne(filter, {
       $set: { supplierTui, supplierStatusResponse: supplierStatus, supplierBookingResponse: supplierBooking, status: "supplier_confirmed", paymentStatus: "paid", updatedAt: new Date() },
     });
+    // A confirmed reissue replaces the original ticket: mark the original and link
+    // the two. Benzy echoes the original in RetrieveBooking Journey[].RefTransactionID.
+    const refTransactionId = booking.refTransactionId || supplierRefTransactionId(supplierBooking);
+    if (refTransactionId && refTransactionId !== booking.transactionId) {
+      await collection.updateOne(filter, { $set: { refTransactionId } });
+      await collection.updateOne({ transactionId: refTransactionId, ...(booking.businessId ? { businessId: booking.businessId } : {}) }, { $set: { status: "reissued", reissuedToTransactionId: booking.transactionId, updatedAt: new Date() } });
+    }
+    // E-ticket email, once per supplier booking (the flag is claimed atomically).
+    // Only on the transition to confirmed: refreshing an older confirmed booking sends nothing.
+    const claimed = booking.status === "supplier_confirmed" || booking.status === "reissued" ? null : await collection.updateOne({ ...filter, ticketEmailSentAt: { $exists: false } }, { $set: { ticketEmailSentAt: new Date() } }) as { modifiedCount?: number };
+    if (claimed?.modifiedCount) {
+      const reader = collection as unknown as { findOne?: (query: Json) => Promise<Record<string, unknown> | null> };
+      const leg = reader.findOne ? await reader.findOne(filter) : null;
+      if (leg) queueEmail(() => sendFlightTicketEmail(leg));
+    }
     return { currentStatus, terminal: true, confirmed: true, supplierStatus, supplierBooking };
   }
 

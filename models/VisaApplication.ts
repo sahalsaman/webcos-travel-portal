@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { VISA_STATUSES } from "@/lib/constants";
 
 const VisaApplicationSchema = new Schema(
@@ -25,4 +26,5 @@ const VisaApplicationSchema = new Schema(
 );
 
 export type VisaApplicationDoc = InferSchemaType<typeof VisaApplicationSchema> & { _id: string };
+dropStaleModel("VisaApplication", VisaApplicationSchema);
 export default models.VisaApplication || model("VisaApplication", VisaApplicationSchema);

@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 const FlightBookingSchema = new Schema({
   businessId: { type: Schema.Types.ObjectId, ref: "Business", required: true, index: true },
@@ -24,7 +25,15 @@ const FlightBookingSchema = new Schema({
   // Manual status corrections made by agency staff in LMS → Flight bookings.
   statusLog: { type: [{ at: Date, by: String, userId: String, field: String, from: String, to: String, _id: false }], default: [] },
   currency: { type: String, default: "INR" },
+  // After-sales: Benzy cancellation state, and the link between a reissued
+  // booking (refTransactionId = the original) and its original (reissuedToTransactionId).
+  cancellation: { type: Schema.Types.Mixed, default: null },
+  refTransactionId: { type: Number, default: null, index: true },
+  reissuedToTransactionId: { type: Number, default: null },
+  // Flights bought together with a package booking (one Razorpay order).
+  packageBookingId: { type: Schema.Types.ObjectId, ref: "Booking", default: null, index: true },
 }, { timestamps: true });
 FlightBookingSchema.index({ businessId: 1, transactionId: 1 }, { unique: true });
 export type FlightBookingDoc = InferSchemaType<typeof FlightBookingSchema> & { _id: string };
+dropStaleModel("FlightBooking", FlightBookingSchema);
 export default models.FlightBooking || model("FlightBooking", FlightBookingSchema);

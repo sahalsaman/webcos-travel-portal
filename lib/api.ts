@@ -48,7 +48,8 @@ export function handleError(err: unknown) {
     return fail("A record with these details already exists", 409);
   }
   console.error("[api] unhandled error:", err);
-  return fail("Something went wrong. Please try again.", 500);
+  // Development only: show the cause so it can be fixed without the server log.
+  return fail("Something went wrong. Please try again.", 500, process.env.NODE_ENV === "development" ? { debug: err instanceof Error ? err.message : String(err) } : undefined);
 }
 
 /** Resolve the current session user inside a route handler, or null. */

@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { CREDENTIOL_PLATFORM } from "@/lib/constants";
 import { getBusiness, getBusinessCredentials } from "@/lib/business";
 import { configuredPlatformDatabase, connectDB } from "@/lib/db";
-import { handleError, ok, requireApiRole } from "@/lib/api";
+import { fail, handleError, ok, requireApiRole } from "@/lib/api";
 
 const credentialSchema = z.object({
   platform: z.enum(CREDENTIOL_PLATFORM),
@@ -13,6 +13,7 @@ const credentialSchema = z.object({
   url: z.string().trim().max(500).default(""),
   webhookSecret: z.string().trim().max(500).default(""),
   alertEmail: z.string().trim().email().optional().or(z.literal("")),
+  senderEmail: z.string().trim().toLowerCase().email().optional().or(z.literal("")),
   merchantId: z.string().trim().max(100).default(""),
   browserKey: z.string().trim().max(500).default(""),
   signatureKey: z.string().trim().max(500).default(""),
@@ -59,6 +60,8 @@ export async function PATCH(request: Request) {
         signatureKey: credential.signatureKey || previous?.signatureKey || "",
       };
     });
+    const brevo = merged.find((credential) => credential.platform === "BREVO_EMAIL");
+    if (brevo && (!brevo.apikey || !brevo.senderEmail)) throw fail("Brevo needs an API key and a verified sender email", 422);
     await connectDB();
     const db = mongoose.connection.useDb(configuredPlatformDatabase(), { useCache: true });
     const result = await db.collection("businesses").updateOne({ _id: business._id }, { $set: { credentials: merged, updatedAt: new Date() } });

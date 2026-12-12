@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import {
   PARTNER_TYPES,
   PARTNER_STATUSES,
@@ -61,4 +62,5 @@ export type PartnerDoc = InferSchemaType<typeof PartnerSchema> & {
   _id: string;
 };
 
+dropStaleModel("Partner", PartnerSchema);
 export default models.Partner || model("Partner", PartnerSchema);

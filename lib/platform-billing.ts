@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import Razorpay from "razorpay";
 import { businessModel, type BusinessRecord } from "@/lib/business";
 import { platformSubscriptionInvoiceModel } from "@/lib/platform-console";
+import { queueEmail } from "@/lib/brevo";
+import { sendSubscriptionInvoiceEmail } from "@/lib/platform-emails";
 
 /**
  * SaaS billing between the platform and an agency. Payments go to the
@@ -76,5 +78,7 @@ export async function markInvoicePaid(business: BusinessRecord, invoiceId: strin
     $set: { ...(business.subscription?.status === "past_due" ? { "subscription.status": "active" } : {}), ...(setupFee ? { "subscription.setupPaidAt": paidAt } : {}) },
     ...(setupFee ? { $inc: { "subscription.setupPaidAmount": setupFee } } : {}),
   });
+  const month = String(invoice.month);
+  queueEmail(() => sendSubscriptionInvoiceEmail("paid", business, { month, number: invoiceNumber(business.slug, month), plan: String(invoice.plan || ""), monthlyAmount: Number(invoice.monthlyAmount || 0), setupFee, carryForward: Number(invoice.carryForward || 0), totalAmount: Number(invoice.totalAmount || 0) }));
   return { alreadyPaid: false };
 }

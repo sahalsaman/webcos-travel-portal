@@ -7,6 +7,7 @@ const MAP: Record<string, Variant> = {
   inactive: "secondary",
   started: "accent",
   // bookings
+  enquired: "outline",
   pending: "warning",
   advanced: "accent",
   confirmed: "success",

@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 
 const PlatformSubscriptionInvoiceSchema = new Schema({
   business: { type: Schema.Types.ObjectId, ref: "Business", required: true, index: true },
@@ -18,4 +19,5 @@ const PlatformSubscriptionInvoiceSchema = new Schema({
 }, { timestamps: true });
 PlatformSubscriptionInvoiceSchema.index({ business: 1, month: 1 }, { unique: true });
 
+dropStaleModel("PlatformSubscriptionInvoice", PlatformSubscriptionInvoiceSchema);
 export default models.PlatformSubscriptionInvoice || model("PlatformSubscriptionInvoice", PlatformSubscriptionInvoiceSchema);

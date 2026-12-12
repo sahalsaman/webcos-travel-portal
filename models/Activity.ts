@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { ACTIVITY_STATUSES } from "@/lib/constants";
 
 const ActivitySchema = new Schema({
@@ -11,7 +12,11 @@ const ActivitySchema = new Schema({
   description: { type: String, default: "" },
   images: { type: [String], default: [] },
   basePrice: { type: Number, required: true, min: 0 },
+  // Child price per child (0 = same as adult). freeChildren / freeInfants: 99 = all free.
   childPrice: { type: Number, default: 0, min: 0 },
+  freeChildren: { type: Number, default: 0, min: 0 },
+  freeInfants: { type: Number, default: 0, min: 0 },
+  infantPrice: { type: Number, default: null, min: 0 },
   originalPrice: { type: Number, default: 0, min: 0 },
   duration: { type: String, default: "" },
   highlights: { type: [String], default: [] },
@@ -29,4 +34,5 @@ const ActivitySchema = new Schema({
 
 ActivitySchema.index({ title: "text", destination: "text", shortDescription: "text", description: "text" });
 export type ActivityDoc = InferSchemaType<typeof ActivitySchema> & { _id: string };
+dropStaleModel("Activity", ActivitySchema);
 export default models.Activity || model("Activity", ActivitySchema);

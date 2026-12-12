@@ -3,8 +3,9 @@ import { fail, ok } from "@/lib/api";
 import { getBusiness } from "@/lib/business";
 
 // These calls only inspect or reprice an existing supplier search. Booking, payment and
-// cancellation remain tenant-authenticated until a customer-owned booking workflow exists.
-const SAFE_STOREFRONT_OPERATIONS = new Set<BenzyFlightAction>(["web-settings", "get-exp-search", "smart-pricer", "get-s-pricer", "travel-checklist", "retrieve-booking", "seat-layout", "flight-info", "ssr", "fare-rule"]);
+// cancellation remain server-side. RetrieveBooking is not exposed: it returns passenger
+// details for any TransactionID, so only ownership-checked routes call it.
+const SAFE_STOREFRONT_OPERATIONS = new Set<BenzyFlightAction>(["web-settings", "get-exp-search", "smart-pricer", "get-s-pricer", "travel-checklist", "seat-layout", "flight-info", "ssr", "fare-rule"]);
 
 export async function POST(request: Request, context: RouteContext<"/api/storefront/flights/[operation]">) {
   try {

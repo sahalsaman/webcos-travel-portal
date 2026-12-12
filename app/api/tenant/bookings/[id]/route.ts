@@ -30,11 +30,11 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const traveler = await (await tenantModel(User)).findOneAndUpdate(
       { email: travelerEmail },
       {
+        // Editing the booking contact never rewrites an existing customer
+        // account (its phone is the OTP login); only a new email creates one.
         $setOnInsert: {
           email: travelerEmail,
           role: "tenant_traveler",
-        },
-        $set: {
           name: data.travelerDetails.name,
           phone: data.travelerDetails.phone,
         },

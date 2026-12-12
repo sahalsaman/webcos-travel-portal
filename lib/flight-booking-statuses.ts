@@ -5,7 +5,9 @@ export const FLIGHT_SUPPLIER_STATUSES = [
   ["supplier_confirmed", "Confirmed (ticketed)"],
   ["supplier_failed", "Booking failed"],
   ["supplier_payment_failed", "Supplier payment failed"],
+  ["cancellation_requested", "Cancellation requested"],
   ["cancelled", "Cancelled"],
+  ["reissued", "Reissued (date changed)"],
 ] as const;
 
 export const FLIGHT_PAYMENT_STATUSES = [
@@ -17,6 +19,7 @@ export const FLIGHT_PAYMENT_STATUSES = [
   ["failed", "Payment failed"],
   ["supplier_failed", "Paid · airline failed"],
   ["supplier_payment_failed", "Paid · supplier payment failed"],
+  ["refund_pending", "Refund pending"],
   ["refunded", "Refunded"],
 ] as const;
 

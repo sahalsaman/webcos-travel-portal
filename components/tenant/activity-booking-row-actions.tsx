@@ -97,7 +97,7 @@ export function ActivityBookingRowActions({ booking }: { booking: ActivityBookin
 
       {editing ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4 text-left" onClick={() => setEditing(false)}>
-          <form onSubmit={save} onClick={(event) => event.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl bg-background p-6 shadow-2xl" aria-label={`Edit booking ${booking.bookingNumber}`}>
+          <form role="dialog" aria-modal="true" onSubmit={save} onClick={(event) => event.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl bg-background p-6 shadow-2xl" aria-label={`Edit booking ${booking.bookingNumber}`}>
             <div className="flex items-start justify-between gap-3">
               <div><h2 className="text-lg font-semibold">Edit {booking.bookingNumber}</h2><p className="text-sm text-muted-foreground">{title} · {formatDate(booking.activityDate)}</p></div>
               <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(false)} aria-label="Close"><X className="size-5" /></Button>

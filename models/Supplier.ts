@@ -1,4 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
+import { dropStaleModel } from "@/lib/dev-models";
 import { SUPPLIER_STATUSES, SUPPLIER_TYPES } from "@/lib/constants";
 
 const SupplierSchema = new Schema(
@@ -23,4 +24,5 @@ const SupplierSchema = new Schema(
 
 export type SupplierDoc = InferSchemaType<typeof SupplierSchema> & { _id: string };
 
+dropStaleModel("Supplier", SupplierSchema);
 export default models.Supplier || model("Supplier", SupplierSchema);

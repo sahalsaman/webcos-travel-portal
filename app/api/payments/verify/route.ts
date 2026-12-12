@@ -1,3 +1,4 @@
+import { reclaimExpiredHold } from "@/lib/seat-holds";
 import { tenantModel } from "@/lib/tenant-db";
 import { connectDB } from "@/lib/db";
 import { ok, fail, handleError, currentUser } from "@/lib/api";
@@ -12,7 +13,9 @@ import Commission from "@/models/Commission";
 import Notification from "@/models/Notification";
 import { notifyAdminsAndEmployees } from "@/lib/notifications";
 import { sendBookingWhatsApp } from "@/lib/wabis";
+import { queueEmail, sendPackageBookingEmail } from "@/lib/booking-emails";
 import { getBusiness } from "@/lib/business";
+import { submitPackageFlights } from "@/lib/package-flight";
 
 export async function POST(request: Request) {
   try {
@@ -91,6 +94,18 @@ export async function POST(request: Request) {
     booking.paymentStatus = "paid";
     booking.status = "confirmed";
     await booking.save();
+    await reclaimExpiredHold(business._id, booking._id);
+
+    // Package + flights in one order: book the held flights with the airline now.
+    // A flight failure keeps the paid package; the agency refunds or rebooks the flight.
+    let flights: Awaited<ReturnType<typeof submitPackageFlights>> = null;
+    const linked = await (await tenantModel(Booking)).collection.findOne({ _id: booking._id, businessId: business._id }, { projection: { flightTransactionIds: 1 } });
+    if (linked?.flightTransactionIds?.length && payment?.razorpayOrderId && body.razorpay_payment_id) {
+      flights = await submitPackageFlights(business._id, linked as never, { orderId: payment.razorpayOrderId, paymentId: body.razorpay_payment_id, signature: body.razorpay_signature });
+      if (flights && flights.flightStatus === "failed") {
+        await notifyAdminsAndEmployees({ type: "booking", title: "Package flights not ticketed", message: `${booking.bookingNumber}: the package is paid but the airline could not ticket the flights. Refund the flight amount or rebook.`, meta: { bookingId: String(booking._id), bookingNumber: booking.bookingNumber, href: "/lms/flight-bookings" } }, "lms");
+      }
+    }
 
     // Partner commission ledger + earnings.
     if (booking.partner && booking.partnerEarnings > 0) {
@@ -159,9 +174,11 @@ export async function POST(request: Request) {
         meta: { bookingId: String(booking._id), bookingNumber: booking.bookingNumber, status: booking.status, href: "/lms/bookings" },
       }, "lms");
       await sendBookingWhatsApp({ phone: booking.travelerDetails.phone, travelerName: booking.travelerDetails.name, bookingNumber: booking.bookingNumber, tripTitle: trip?.title ?? "your package", bookingStatus: booking.status, travelStartDate: booking.travelStartDate });
+      const confirmedEmail = { ...booking.toObject(), confirmationToken: savedToken };
+      queueEmail(() => sendPackageBookingEmail("confirmed", confirmedEmail, trip?.title ?? "your package", business));
     }
 
-    return ok({ bookingNumber: booking.bookingNumber });
+    return ok({ bookingNumber: booking.bookingNumber, flights });
   } catch (err) {
     return handleError(err);
   }
