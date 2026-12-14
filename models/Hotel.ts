@@ -28,10 +28,13 @@ const HotelSchema = new Schema({
     roomType: { type: String, default: "", trim: true },
     bedType: { type: String, default: "", trim: true },
     viewType: { type: String, default: "", trim: true },
+    // Maximum adults per room.
     capacity: { type: Number, default: 1 },
     // "Sleeps": people covered by the room rate (empty = capacity). Adults above it, up to capacity,
     // pay the season's extraAdultPrice per night (lib/hotel-occupancy.ts).
     sleeps: { type: Number, default: null, min: 1 },
+    // Maximum children per room (empty = same as capacity); freeChildren = children covered by the room rate.
+    maxChildren: { type: Number, default: null, min: 0 },
     numberOfRooms: { type: Number, default: 1 },
     availableRooms: { type: Number, default: 1, min: 0 },
     occupiedRooms: { type: Number, default: 0, min: 0 },
@@ -42,7 +45,7 @@ const HotelSchema = new Schema({
     // Children who stay free in each room (0/1/2). Other children pay the season's
     // childPrice per night; a guest beyond capacity needs an extra bed (extraBedPrice
     // per night, one per room). Infants always stay free. See lib/hotel-reservation.ts.
-    freeChildren: { type: Number, default: 0, min: 0, max: 4 },
+    freeChildren: { type: Number, default: 0, min: 0, max: 10 },
     agentPrice: { type: Number, default: 0, min: 0 },
     amenities: { type: [String], default: [] },
   }],

@@ -13,14 +13,14 @@ import { activityChildPolicy, paxPricing, type PaxLine } from "@/lib/child-prici
  * Copy: voibee/lib/package-pricing.ts (the portal charges; the website only estimates).
  */
 export type Season = { name: string; startDate?: string; endDate?: string; price: number; offerPrice?: number; childPrice?: number; extraBedPrice?: number; extraAdultPrice?: number };
-export type HotelRoom = { _id?: unknown; name?: string; category?: string; price?: number; capacity?: number; sleeps?: number | null; freeChildren?: number; seasonalPrices?: Season[] };
+export type HotelRoom = { _id?: unknown; name?: string; category?: string; price?: number; capacity?: number; sleeps?: number | null; maxChildren?: number | null; freeChildren?: number; seasonalPrices?: Season[] };
 export type ActivityRecord = { _id?: unknown; title?: string; images?: string[]; shortDescription?: string; basePrice?: number; childPrice?: number; freeChildren?: number; freeInfants?: number; infantPrice?: number | null; seasonalPrices?: Season[] };
 export type PackageHotelOption = { hotel_id?: unknown; name?: string; image?: string; temporary?: boolean; isDefault?: boolean; room_id?: unknown; roomName?: string; roomRate?: number; capacity?: number; maxAdults?: number; extraAdultPrice?: number };
 export type PackageDayActivity = { activity_id?: unknown; name?: string; price?: number };
 export type PackageStayDay = { day?: number; title?: string; hotels?: PackageHotelOption[]; activity?: PackageDayActivity[] };
 export type AddonActivity = { _id?: unknown; activity_id?: unknown; day?: number };
 /** capacity = most guests before an extra bed; included = people covered by the rate ("Sleeps"). */
-export type RoomChoice = { id: string; name: string; rate: number; capacity: number; included: number; freeChildren: number; childRate: number; extraBedRate: number; extraAdultRate: number };
+export type RoomChoice = { id: string; name: string; rate: number; capacity: number; included: number; maxChildren?: number | null; freeChildren: number; childRate: number; extraBedRate: number; extraAdultRate: number };
 export type HotelPick = { day: number; option: number; roomId?: string };
 export type StayPax = { adults: number; childrenWithBed?: number; childrenWithoutBed?: number; infants?: number };
 export type StayNight = { day: number; date: string; dayTitle: string; option: number; name: string; roomId: string; roomName: string; rate: number; rooms: number; extras: Array<{ label: string; quantity: number; unitPrice: number; amount: number }>; isDefault: boolean; amount: number };
@@ -60,7 +60,7 @@ export function roomChoices(option: PackageHotelOption, date: string): RoomChoic
     return [{ id: refId(option.room_id) || "room", name: option.roomName || "Room", rate: Math.max(0, Number(option.roomRate) || 0), capacity: Math.max(included, Number(option.maxAdults) || 0), included, freeChildren: 0, childRate: 0, extraBedRate: 0, extraAdultRate: Math.max(0, Number(option.extraAdultPrice) || 0) }];
   }
   const agencyRoom = rooms.find((room) => refId(room._id) === refId(option.room_id)) ?? rooms[0];
-  return [agencyRoom, ...rooms.filter((room) => room !== agencyRoom)].map((room) => { const capacity = Math.max(1, Number(room.capacity) || 2); return { id: refId(room._id), name: room.name || room.category || "Room", capacity, included: Math.min(capacity, Math.max(1, Number(room.sleeps) || capacity)), freeChildren: Math.max(0, Number(room.freeChildren) || 0), ...roomOn(room, date) }; });
+  return [agencyRoom, ...rooms.filter((room) => room !== agencyRoom)].map((room) => { const capacity = Math.max(1, Number(room.capacity) || 2); return { id: refId(room._id), name: room.name || room.category || "Room", capacity, included: Math.min(capacity, Math.max(1, Number(room.sleeps) || capacity)), maxChildren: room.maxChildren ?? null, freeChildren: Math.max(0, Number(room.freeChildren) || 0), ...roomOn(room, date) }; });
 }
 
 /** Days with a hotel (one night each) and the default option. */
@@ -83,7 +83,7 @@ export function stayPricing(itinerary: PackageStayDay[], picks: HotelPick[], roo
     const choices = roomChoices(option, date);
     const room = choices.find((choice) => choice.id === pick?.roomId) ?? choices[0];
     // Adults above "Sleeps", up to the room's maximum, pay the extra adult rate per night (lib/hotel-occupancy.ts).
-    const occupancy = roomOccupancy({ rooms: roomCount, capacity: room.capacity, included: room.included, extraAdultPrice: room.extraAdultRate, freeChildren: room.freeChildren, childPrice: room.childRate, extraBedPrice: room.extraBedRate, adults: pax.adults, children: Math.max(0, Number(pax.childrenWithBed) || 0) });
+    const occupancy = roomOccupancy({ rooms: roomCount, capacity: room.capacity, included: room.included, extraAdultPrice: room.extraAdultRate, maxChildren: room.maxChildren, freeChildren: room.freeChildren, childPrice: room.childRate, extraBedPrice: room.extraBedRate, adults: pax.adults, children: Math.max(0, Number(pax.childrenWithBed) || 0) });
     if (occupancy.error && !error) error = `Night ${day.day} (${optionLabel(option)}, ${room.name}): ${occupancy.error}`;
     const extras = occupancy.lines.map((line) => ({ label: line.label.replace(" (per night)", ""), quantity: line.quantity, unitPrice: line.unitPrice, amount: line.quantity * line.unitPrice }));
     return { day: day.day, date, dayTitle: day.title, option: index, name: optionLabel(option), roomId: room.id, roomName: room.name, rate: room.rate, rooms: roomCount, extras, isDefault: index === day.defaultIndex && room.id === choices[0].id, amount: room.rate * roomCount + extras.reduce((sum, item) => sum + item.amount, 0) };

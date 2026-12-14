@@ -1,34 +1,31 @@
 // Pure rule shared with voibee/lib/hotel-occupancy.ts (keep both the same).
 /**
- * Children and extra beds for a hotel stay (per night). Free children (per room)
- * share existing beds and don't count towards capacity; other children pay the
- * child rate. Guests beyond capacity need an extra bed — one per room, and only
- * if the room has an extra-bed rate. Infants are always free and not counted.
+ * Who fits in a room and what is charged per night (no extra beds).
+ * Adults:   `capacity` = maximum adults per room; `included` ("Sleeps", default capacity) = adults covered by
+ *           the room rate. Adults above `included`, up to `capacity`, pay `extraAdultPrice` each.
+ * Children: `maxChildren` = maximum children per room (empty = same as `capacity`); `freeChildren` = children
+ *           covered by the room rate. Other children, up to the maximum, pay `childPrice` each.
+ * More adults or children than the maximum need another room. Infants are always free and not counted.
+ * `extraBedPrice` is accepted for old callers and ignored.
  */
-/**
- * `capacity` = most guests a room takes before an extra bed; `included` ("Sleeps", default capacity) = people
- * covered by the room rate. Adults above `included`, up to `capacity`, pay `extraAdultPrice` per night each.
- */
-export function roomOccupancy(input: { rooms: number; capacity: number; included?: number | null; extraAdultPrice?: number | null; freeChildren?: number | null; childPrice?: number | null; extraBedPrice?: number | null; adults: number; children: number }) {
-  const rooms = Math.max(1, input.rooms);
-  const capacity = Math.max(1, Number(input.capacity) || 1) * rooms;
-  const freeChildren = Math.min(input.children, Math.max(0, Number(input.freeChildren) || 0) * rooms);
-  const payingChildren = input.children - freeChildren;
-  const occupants = input.adults + payingChildren;
-  const extraBeds = Math.max(0, occupants - capacity);
-  const extraBedPrice = Math.max(0, Number(input.extraBedPrice) || 0);
+export function roomOccupancy(input: { rooms: number; capacity: number; included?: number | null; extraAdultPrice?: number | null; maxChildren?: number | null; freeChildren?: number | null; childPrice?: number | null; extraBedPrice?: number | null; adults: number; children: number }) {
+  const rooms = Math.max(1, Math.floor(Number(input.rooms) || 1));
   const lines: Array<{ label: string; quantity: number; unitPrice: number }> = [];
-  if (input.adults < 1) return { error: "Add at least one adult", lines, guests: 1 };
-  const perRoom = Math.max(1, Number(input.capacity) || 1);
-  const included = Math.min(perRoom, Math.max(1, Number(input.included) || perRoom));
+  const adults = Math.max(0, Number(input.adults) || 0);
+  const children = Math.max(0, Number(input.children) || 0);
+  if (adults < 1) return { error: "Add at least one adult", lines, guests: 1, freeChildren: 0 };
+  const maxAdults = Math.max(1, Number(input.capacity) || 1);
+  const includedAdults = Math.min(maxAdults, Math.max(1, Number(input.included) || maxAdults));
+  const maxChildren = input.maxChildren === null || input.maxChildren === undefined || Number.isNaN(Number(input.maxChildren)) ? maxAdults : Math.max(0, Number(input.maxChildren));
+  const includedChildren = Math.min(maxChildren, Math.max(0, Number(input.freeChildren) || 0));
+  if (adults > maxAdults * rooms) return { error: `This room takes at most ${maxAdults} adult${maxAdults === 1 ? "" : "s"}. Add another room.`, lines, guests: adults + children, freeChildren: 0 };
+  if (children > maxChildren * rooms) return { error: maxChildren ? `This room takes at most ${maxChildren} child${maxChildren === 1 ? "" : "ren"}. Add another room.` : "This room does not take children. Choose another room.", lines, guests: adults + children, freeChildren: 0 };
+  const extraAdults = Math.max(0, adults - includedAdults * rooms);
+  const freeChildren = Math.min(children, includedChildren * rooms);
+  const payingChildren = children - freeChildren;
   const extraAdultPrice = Math.max(0, Number(input.extraAdultPrice) || 0);
-  const extraAdults = included < perRoom ? Math.min(Math.max(0, input.adults - included * rooms), (perRoom - included) * rooms) : 0;
-  if (extraBeds > 0 && (!extraBedPrice || extraBeds > rooms)) {
-    return { error: `This room sleeps ${input.capacity} per room${extraBedPrice ? " plus one extra bed" : ""}. Add another room.`, lines, guests: occupants };
-  }
   const childPrice = Math.max(0, Number(input.childPrice) || 0);
   if (extraAdults > 0 && extraAdultPrice > 0) lines.push({ label: `Extra adult${extraAdults === 1 ? "" : "s"} (per night)`, quantity: extraAdults, unitPrice: extraAdultPrice });
   if (payingChildren > 0 && childPrice > 0) lines.push({ label: `Child${payingChildren === 1 ? "" : "ren"} (per night)`, quantity: payingChildren, unitPrice: childPrice });
-  if (extraBeds > 0) lines.push({ label: `Extra bed${extraBeds === 1 ? "" : "s"} (per night)`, quantity: extraBeds, unitPrice: extraBedPrice });
-  return { error: "", lines, guests: Math.max(1, input.adults + input.children), freeChildren };
+  return { error: "", lines, guests: Math.max(1, adults + children), freeChildren };
 }
