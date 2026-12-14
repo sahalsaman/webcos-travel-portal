@@ -59,7 +59,8 @@ export async function getActivityTypes() {
 
 export async function getActivities(filters: { q?: string; type?: string; seasonal?: boolean; bestSelling?: boolean; limit?: number } = {}) {
   return safe(async () => {
-    const query: Record<string, unknown> = { status: "active" };
+    // Activities with direct booking off are only used inside packages (older ones without the field are shown).
+    const query: Record<string, unknown> = { status: "active", directBooking: { $ne: false } };
     if (filters.q) query.$text = { $search: filters.q };
     if (filters.type) {
       const type = await (await tenantModel(ActivityType)).findOne({ slug: filters.type }).select("_id").lean();
@@ -74,7 +75,7 @@ export async function getActivities(filters: { q?: string; type?: string; season
 
 export async function getActivityBySlug(slug: string) {
   return safe(async () => {
-    const activity = await (await tenantModel(Activity)).findOne({ slug, status: "active" }).populate({ path: "type", model: "ActivityType", select: "name slug" }).lean();
+    const activity = await (await tenantModel(Activity)).findOne({ slug, status: "active", directBooking: { $ne: false } }).populate({ path: "type", model: "ActivityType", select: "name slug" }).lean();
     return activity ? applySeasonalActivityPrice(serialize(activity) as ActivityDTO) : null;
   }, null as ActivityDTO | null);
 }

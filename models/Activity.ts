@@ -31,6 +31,8 @@ const ActivitySchema = new Schema({
   bestSelling: { type: Boolean, default: false, index: true },
   featured: { type: Boolean, default: false, index: true },
   status: { type: String, enum: ACTIVITY_STATUSES, default: "draft", index: true },
+  // Shown on the website's Activities pages and bookable on its own. Off = only used inside packages.
+  directBooking: { type: Boolean, default: true, index: true },
   rating: { type: Number, default: 0, min: 0, max: 5 },
   reviewCount: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });

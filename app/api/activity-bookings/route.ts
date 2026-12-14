@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const user = await currentUser();
     const data = activityBookingSchema.parse(await request.json());
     await connectDB();
-    const activity = await (await tenantModel(Activity)).findOne({ _id: data.activityId, status: "active" }).lean();
+    const activity = await (await tenantModel(Activity)).findOne({ _id: data.activityId, status: "active", directBooking: { $ne: false } }).lean();
     if (!activity) return fail("This activity is not available", 404);
     const totalParticipants = data.adults + data.children + data.infants;
     // Free children / infants and their prices come from the activity, never from the browser.

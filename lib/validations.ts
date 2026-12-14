@@ -228,6 +228,7 @@ export const activitySchema = z.object({
   bestSelling: z.boolean().default(false),
   featured: z.boolean().default(false),
   status: z.enum(ACTIVITY_STATUSES).default("draft"),
+  directBooking: z.boolean().default(true),
 });
 
 export const activityBookingSchema = z.object({

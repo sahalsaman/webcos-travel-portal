@@ -192,6 +192,8 @@ export interface ActivityTypeDTO {
 }
 
 export interface ActivityDTO {
+  /** Shown on the website and bookable on its own (missing = true). */
+  directBooking?: boolean;
   _id: string;
   title: string;
   slug: string;
