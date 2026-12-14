@@ -74,3 +74,21 @@ export function QuotationRowActions({ quotation, leads, customers, siteUrl }: { 
     },
   ]} />;
 }
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+HotelReservationRowActions.displayName = "HotelReservationRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+LeadRowActions.displayName = "LeadRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+QuotationRowActions.displayName = "QuotationRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+ReputationRowActions.displayName = "ReputationRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+TicketRowActions.displayName = "TicketRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+VisaRowActions.displayName = "VisaRowActions";

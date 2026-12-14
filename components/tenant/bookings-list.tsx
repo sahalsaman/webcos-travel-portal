@@ -195,3 +195,6 @@ export function TenantBookingsList({
     </div>
   );
 }
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+BookingRowActions.displayName = "BookingRowActions";

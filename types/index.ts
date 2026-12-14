@@ -82,6 +82,9 @@ export interface ItineraryHotel {
   roomRate?: number;
   /** Guests one room sleeps (temporary hotels). */
   capacity?: number;
+  /** Temporary hotel: most adults per room (0 = capacity) and the charge per night for each adult above capacity. */
+  maxAdults?: number;
+  extraAdultPrice?: number;
 }
 
 export interface PackageAddon { _id?: string; name: string; image: string; description: string; price: number; priceBasis: string }
@@ -139,6 +142,8 @@ export interface TripDTO {
   basePrice: number;
   seasonalPrices?: Array<{ name: string; climate?: Climate | ""; startDate?: string; endDate?: string; price: number; offerPrice?: number; agentPrice?: number }>;
   durationDays?: number;
+  /** Nights of the package (days or days − 1); empty = days − 1. */
+  durationNights?: number;
   totalSeats: number;
   availableSeats: number;
   startDate: string;

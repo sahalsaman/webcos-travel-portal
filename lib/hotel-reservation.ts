@@ -41,8 +41,8 @@ export async function prepareHotelReservation(input: ReservationInput, excludeId
   const season = activeSeasonPrice(room.seasonalPrices as SeasonalPrice[] | undefined, new Date(`${input.checkIn}T12:00:00`));
   const unitPrice = season?.displayPrice ?? room.price;
   if (!(Number(unitPrice) > 0)) throw fail(`${room.category} has no nightly price yet. Please contact the agency.`, 422);
-  const rates = (season ?? room.seasonalPrices?.[0] ?? {}) as { childPrice?: number; extraBedPrice?: number };
-  const occupancy = roomOccupancy({ rooms: input.rooms, capacity: room.capacity, freeChildren: room.freeChildren, childPrice: rates.childPrice, extraBedPrice: rates.extraBedPrice, adults: input.adults ?? input.guests, children: input.adults === undefined ? 0 : input.children ?? 0 });
+  const rates = (season ?? room.seasonalPrices?.[0] ?? {}) as { childPrice?: number; extraBedPrice?: number; extraAdultPrice?: number };
+  const occupancy = roomOccupancy({ rooms: input.rooms, capacity: room.capacity, included: (room as { sleeps?: number | null }).sleeps, extraAdultPrice: rates.extraAdultPrice, freeChildren: room.freeChildren, childPrice: rates.childPrice, extraBedPrice: rates.extraBedPrice, adults: input.adults ?? input.guests, children: input.adults === undefined ? 0 : input.children ?? 0 });
   if (occupancy.error && !cancelling) throw fail(occupancy.error, 422);
   const addonNames = [...new Set(input.selectedAddons ?? [])];
   const configuredAddons = hotel.additianalInclude ?? [];

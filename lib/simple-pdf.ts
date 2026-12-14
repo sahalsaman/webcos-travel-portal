@@ -19,6 +19,41 @@ export type PdfRgbImage = {
   alpha?: Buffer;
 };
 
+/** A JPEG placed as-is (PDF decodes it with DCTDecode): no re-encoding needed. */
+export type PdfJpegImage = {
+  name: string;
+  width: number;
+  height: number;
+  jpeg: Buffer;
+  gray?: boolean;
+};
+
+/** Reads a baseline/progressive JPEG's size and colour; null for CMYK or anything unreadable. */
+export function readJpeg(jpeg: Buffer, name: string): PdfJpegImage | null {
+  try {
+    if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return null;
+    let offset = 2;
+    while (offset + 9 < jpeg.length) {
+      if (jpeg[offset] !== 0xff) { offset += 1; continue; }
+      const marker = jpeg[offset + 1];
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { offset += 2; continue; }
+      const length = jpeg.readUInt16BE(offset + 2);
+      // SOF markers (not DHT 0xC4, JPG 0xC8 or DAC 0xCC) carry height, width and components.
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        const height = jpeg.readUInt16BE(offset + 5);
+        const width = jpeg.readUInt16BE(offset + 7);
+        const components = jpeg[offset + 9];
+        if (!width || !height || (components !== 1 && components !== 3)) return null;
+        return { name, width, height, jpeg, gray: components === 1 };
+      }
+      offset += 2 + length;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export type PdfWatermark = {
   image: PdfPng;
   width: number;
@@ -173,7 +208,7 @@ export function buildSinglePagePdf(commands: string[], watermark?: PdfWatermark)
   return buildMultiPagePdf([commands], watermark);
 }
 
-export function buildMultiPagePdf(pages: string[][], watermark?: PdfWatermark, images: PdfRgbImage[] = []) {
+export function buildMultiPagePdf(pages: string[][], watermark?: PdfWatermark, images: Array<PdfRgbImage | PdfJpegImage> = [], options: { backgroundOpacity?: number } = {}) {
   const pageCount = Math.max(1, pages.length);
   const fontRegularRef = pageCount + 3;
   const fontBoldRef = pageCount + 4;
@@ -184,9 +219,12 @@ export function buildMultiPagePdf(pages: string[][], watermark?: PdfWatermark, i
   const pageRefs = Array.from({ length: pageCount }, (_, index) => `${index + 3} 0 R`).join(" ");
   // Inline images are stored after the page contents: an optional soft mask, then the image.
   let nextRef = firstContentRef + pageCount;
-  const placed = images.map((image) => { const maskRef = image.alpha ? nextRef++ : 0; const ref = nextRef++; return { image, maskRef, ref }; });
+  const placed = images.map((image) => { const maskRef = "alpha" in image && image.alpha ? nextRef++ : 0; const ref = nextRef++; return { image, maskRef, ref }; });
+  // Optional transparency state /BG for drawing a faint background image (e.g. the agency logo).
+  const backgroundRef = options.backgroundOpacity !== undefined ? nextRef++ : 0;
   const xObjects = [...(watermark ? [`/${watermark.image.name} ${imageRef} 0 R`] : []), ...placed.map(({ image, ref }) => `/${image.name} ${ref} 0 R`)];
-  const imageResources = `${xObjects.length ? ` /XObject << ${xObjects.join(" ")} >>` : ""}${watermark ? ` /ExtGState << /WM ${alphaRef} 0 R >>` : ""}`;
+  const states = [...(watermark ? [`/WM ${alphaRef} 0 R`] : []), ...(backgroundRef ? [`/BG ${backgroundRef} 0 R`] : [])];
+  const imageResources = `${xObjects.length ? ` /XObject << ${xObjects.join(" ")} >>` : ""}${states.length ? ` /ExtGState << ${states.join(" ")} >>` : ""}`;
   const watermarkCommand = watermark ? `q /WM gs ${watermark.width} 0 0 ${watermark.height} ${(595 - watermark.width) / 2} ${(842 - watermark.height) / 2} cm /${watermark.image.name} Do Q` : "";
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -202,6 +240,7 @@ export function buildMultiPagePdf(pages: string[][], watermark?: PdfWatermark, i
       return `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`;
     }),
     ...placed.flatMap(({ image, maskRef }) => {
+      if ("jpeg" in image) return [`<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /${image.gray ? "DeviceGray" : "DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.jpeg.length} >>\nstream\n${image.jpeg.toString("binary")}\nendstream`];
       const color = deflateSync(image.rgb);
       const mask = image.alpha ? deflateSync(image.alpha) : null;
       return [
@@ -209,6 +248,7 @@ export function buildMultiPagePdf(pages: string[][], watermark?: PdfWatermark, i
         `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode${maskRef ? ` /SMask ${maskRef} 0 R` : ""} /Length ${color.length} >>\nstream\n${color.toString("binary")}\nendstream`,
       ];
     }),
+    ...(backgroundRef ? [`<< /Type /ExtGState /ca ${options.backgroundOpacity} /CA ${options.backgroundOpacity} >>`] : []),
   ];
 
   let pdf = "%PDF-1.4\n%TravelsPortal\n";

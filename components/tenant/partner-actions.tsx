@@ -35,3 +35,6 @@ export function PartnerActions({ id, status }: { id: string; status: string }) {
     { key: "delete", label: "Delete", icon: Trash2, destructive: true, api: `/api/tenant/partners/${id}`, name: "Partner", confirmation: "Delete this partner? This is available only when it has no bookings." },
   ]} />;
 }
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+PartnerActions.displayName = "PartnerActions";

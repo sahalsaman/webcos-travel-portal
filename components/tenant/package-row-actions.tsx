@@ -34,3 +34,6 @@ import { TableRowActions } from "@/components/table-row-actions";
       ]} />;
     }
 
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+PackageRowActions.displayName = "PackageRowActions";

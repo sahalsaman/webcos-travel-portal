@@ -11,3 +11,6 @@ export function PayrollRowActions({ payroll, employees }: { payroll: PayrollDTO;
     { key: "download", label: "Download payslip", icon: Download, onClick: () => { window.open(`/api/tenant/payroll/${payroll._id}/payslip`, "_blank", "noopener,noreferrer"); } },
   ]} />;
 }
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+PayrollRowActions.displayName = "PayrollRowActions";

@@ -8,7 +8,7 @@ import { Input } from "@/components/input";
 export type PickerItem = { id: string; title: string; subtitle?: string; meta?: string; image?: string; disabled?: boolean };
 
 /** Searchable popup list for choosing an inventory item (hotel, transport, activity). */
-export function PickerDialog({ title, items, emptyText, onPick, onClose }: { title: string; items: PickerItem[]; emptyText: string; onPick: (id: string) => void; onClose: () => void }) {
+export function PickerDialog({ title, items, emptyText, onPick, onClose, footer }: { title: string; items: PickerItem[]; emptyText: string; onPick: (id: string) => void; onClose: () => void; footer?: React.ReactNode }) {
   const [query, setQuery] = useState("");
   useEffect(() => { const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [onClose]);
   const matches = useMemo(() => {
@@ -34,6 +34,7 @@ export function PickerDialog({ title, items, emptyText, onPick, onClose }: { tit
           ))}
           {!matches.length ? <li className="px-3 py-6 text-center text-sm text-muted-foreground">{items.length ? "Nothing matches your search." : emptyText}</li> : null}
         </ul>
+        {footer ? <footer className="border-t p-3">{footer}</footer> : null}
       </section>
     </div>
   );

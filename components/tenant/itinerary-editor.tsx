@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import { Binoculars, BusFront, ChevronDown, Clock3, Hotel, Plus, Sparkles, Trash2, Utensils } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Binoculars, BusFront, ChevronDown, Clock3, Hotel, Pencil, Plus, Sparkles, Trash2, Utensils, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { CloudinaryImageGallery } from "@/components/cloudinary-image-urls-field";
 import { Input } from "@/components/input";
 import { Label } from "@/components/label";
 import { Select } from "@/components/select";
 import { Textarea } from "@/components/textarea";
-import type { ActivityDTO, InventoryAssetDTO, ItineraryHighlight, ItineraryItem } from "@/types";
+import type { ActivityDTO, ActivityItem, InventoryAssetDTO, ItineraryHighlight, ItineraryHotel, ItineraryItem, ItineraryTransport, SightseeingPlace } from "@/types";
 import { PickerDialog } from "@/components/tenant/picker-dialog";
+import { toast } from "sonner";
 
 export function emptyItineraryDay(day: number): ItineraryItem {
   return { day, title: "", description: "", specials: [], highlights: [], schedule: [], transports: [], hotels: [], meals: [], sightseeing: [], activity: [] };
@@ -30,20 +31,34 @@ export function normalizeItineraryDay(item: ItineraryItem, index: number): Itine
   };
 }
 
-export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], activities = [], country = "" }: { value: ItineraryItem[]; onChange: (items: ItineraryItem[]) => void; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[]; activities?: ActivityDTO[]; country?: string }) {
+/** The itinerary resized to `days` days: new days are empty, extra days at the end are dropped. */
+export function resizeItinerary(items: ItineraryItem[], days: number): ItineraryItem[] {
+  const count = Math.max(1, Math.floor(days) || 1);
+  return Array.from({ length: count }, (_, index) => items[index] ? normalizeItineraryDay(items[index], index) : emptyItineraryDay(index + 1));
+}
+
+/** Whether a day has anything to show on the website. */
+export function itineraryDayHasContent(day: ItineraryItem) {
+  return Boolean(day.title?.trim() || day.description?.trim() || day.specials?.length || day.highlights?.length || day.schedule?.length || day.transports?.length || day.hotels?.length || day.meals?.length || day.sightseeing?.length || day.activity?.length);
+}
+
+type FormState =
+  | { kind: "hotel"; day: number; index?: number; value: ItineraryHotel; allNights: boolean }
+  | { kind: "transport"; day: number; index?: number; value: ItineraryTransport }
+  | { kind: "place"; day: number; index?: number; value: SightseeingPlace }
+  | { kind: "activity"; day: number; index?: number; value: ActivityItem };
+
+const NEW_HOTEL: ItineraryHotel = { name: "", description: "", image: "", temporary: true, isDefault: false, extraPrice: 0, priceBasis: "person", roomRate: 0, capacity: 2, maxAdults: 0, extraAdultPrice: 0 };
+
+export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], activities = [], country = "", nights }: { value: ItineraryItem[]; onChange: (items: ItineraryItem[]) => void; hotels?: InventoryAssetDTO[]; vehicles?: InventoryAssetDTO[]; activities?: ActivityDTO[]; country?: string; nights?: number }) {
   const [openDays, setOpenDays] = useState<Set<number>>(() => new Set([0]));
   // Which "Select …" popup is open: kind, day, and the option it replaces (absent = add a new one).
   const [picker, setPicker] = useState<{ kind: "hotel" | "transport" | "activity"; day: number; index?: number } | null>(null);
+  const [pickAllNights, setPickAllNights] = useState(false);
+  // The add / edit popup of a temporary hotel, temporary transport, sightseeing place or temporary activity.
+  const [form, setForm] = useState<FormState | null>(null);
+  const nightCount = Math.min(value.length, Math.max(0, nights ?? value.length - 1));
   const updateDay = (index: number, update: Partial<ItineraryItem>) => onChange(value.map((day, dayIndex) => dayIndex === index ? { ...day, ...update } : day));
-  const removeDay = (index: number) => {
-    onChange(value.filter((_, dayIndex) => dayIndex !== index).map(normalizeItineraryDay));
-    setOpenDays((current) => new Set([...current].flatMap((dayIndex) => dayIndex === index ? [] : [dayIndex > index ? dayIndex - 1 : dayIndex])));
-  };
-  const addDay = () => {
-    const nextIndex = value.length;
-    onChange([...value, emptyItineraryDay(nextIndex + 1)]);
-    setOpenDays((current) => new Set([...current, nextIndex]));
-  };
   const toggleDay = (index: number) => setOpenDays((current) => {
     const next = new Set(current);
     if (next.has(index)) next.delete(index);
@@ -51,12 +66,40 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
     return next;
   });
 
+  /** Puts a hotel option on a day (replacing `index` when editing), or on every night when `allNights`. */
+  function placeHotel(dayIndex: number, index: number | undefined, hotel: ItineraryHotel, allNights: boolean) {
+    onChange(value.map((day, position) => {
+      const list = day.hotels ?? [];
+      if (position === dayIndex && index !== undefined) return { ...day, hotels: list.map((item, itemIndex) => itemIndex === index ? { ...hotel, isDefault: item.isDefault } : item) };
+      if (position !== dayIndex && !(allNights && position < nightCount)) return day;
+      if (list.some((item) => sameHotel(item, hotel))) return day;
+      return { ...day, hotels: [...list, { ...hotel, isDefault: !list.length }] };
+    }));
+  }
+
+  function saveForm() {
+    if (!form) return;
+    const list = <T,>(items: T[] | undefined, item: T) => form.index === undefined ? [...(items ?? []), item] : (items ?? []).map((entry, index) => index === form.index ? item : entry);
+    const day = value[form.day];
+    if (form.kind === "hotel") {
+      if (!form.value.name?.trim()) return alertField("Enter the hotel name.");
+      placeHotel(form.day, form.index, { ...form.value, name: form.value.name.trim(), temporary: true }, form.allNights);
+    } else if (form.kind === "transport") {
+      if (!form.value.title?.trim()) return alertField("Enter the transport name.");
+      updateDay(form.day, { transports: list(day.transports, { vehicle_id: null, title: form.value.title.trim(), description: form.value.description ?? "" }) });
+    } else if (form.kind === "place") {
+      if (!form.value.name.trim()) return alertField("Enter the place name.");
+      updateDay(form.day, { sightseeing: list(day.sightseeing, { ...form.value, name: form.value.name.trim() }) });
+    } else {
+      if (!form.value.name.trim()) return alertField("Enter the activity name.");
+      updateDay(form.day, { activity: list(day.activity, { ...form.value, name: form.value.name.trim() }) });
+    }
+    setForm(null);
+  }
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><Label className="text-base">Detailed itinerary</Label><p className="mt-1 text-xs text-muted-foreground">Add everything included on each day.</p></div>
-        <Button type="button" variant="outline" size="sm" onClick={addDay}><Plus /> Add day</Button>
-      </div>
+      <div><Label className="text-base">Detailed itinerary</Label><p className="mt-1 text-xs text-muted-foreground">One section per day of the package (change the number of days under Duration). Days left empty are not shown on the website.</p></div>
 
       {value.map((day, dayIndex) => (
         <section key={dayIndex} className="overflow-hidden rounded-xl border border-border bg-background">
@@ -71,8 +114,8 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
               Day {dayIndex + 1}
               <ChevronDown className={`size-4 transition-transform ${openDays.has(dayIndex) ? "rotate-180" : ""}`} />
             </button>
-            <Input required value={day.title} onChange={(event) => updateDay(dayIndex, { title: event.target.value })} placeholder="Day title, e.g. Arrival in Zurich" className="bg-card" />
-            <Button type="button" variant="ghost" size="icon" disabled={value.length === 1} onClick={() => removeDay(dayIndex)} aria-label={`Remove day ${dayIndex + 1}`}><Trash2 className="text-destructive" /></Button>
+            <Input value={day.title} onChange={(event) => updateDay(dayIndex, { title: event.target.value })} placeholder="Day title, e.g. Arrival in Zurich" className="bg-card" />
+            {!itineraryDayHasContent(day) ? <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">Not shown on website</span> : null}
           </div>
 
           <div id={`itinerary-day-${dayIndex}`} hidden={!openDays.has(dayIndex)} className="space-y-5 p-4 sm:p-5">
@@ -82,7 +125,7 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
 
             <DayHighlightImages value={day.highlights ?? []} onChange={(highlights) => updateDay(dayIndex, { highlights })} />
 
-            <DayGroup icon={Hotel} title="Hotel options" action="Add temporary hotel" onAdd={() => updateDay(dayIndex, { hotels: [...(day.hotels ?? []), { name: "", description: "", image: "", temporary: true, isDefault: !(day.hotels ?? []).length, extraPrice: 0, priceBasis: "person", roomRate: 0, capacity: 2 }] })} extra={<Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "hotel", day: dayIndex })}><Plus /> Select hotel</Button>}>
+            <DayGroup icon={Hotel} title="Hotel options" action="Add temporary hotel" onAdd={() => setForm({ kind: "hotel", day: dayIndex, value: { ...NEW_HOTEL }, allNights: false })} extra={<Button type="button" variant="outline" size="sm" onClick={() => { setPickAllNights(false); setPicker({ kind: "hotel", day: dayIndex }); }}><Plus /> Select hotel</Button>}>
               {(day.hotels ?? []).map((hotel, hotelIndex) => {
                 const temporary = !referenceId(hotel.hotel_id);
                 const inventoryHotel = hotels.find((item) => item._id === referenceId(hotel.hotel_id));
@@ -91,16 +134,12 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
                 const isDefault = (day.hotels ?? []).some((item) => item.isDefault) ? Boolean(hotel.isDefault) : hotelIndex === 0;
                 const makeDefault = () => updateDay(dayIndex, { hotels: day.hotels?.map((item, index) => ({ ...item, isDefault: index === hotelIndex, ...(index === hotelIndex ? { extraPrice: 0 } : {}) })) });
                 return <ItemBox key={hotelIndex} onRemove={() => updateDay(dayIndex, { hotels: day.hotels?.filter((_, index) => index !== hotelIndex) })}>
-                  {temporary ? <div className="space-y-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Temporary hotel (this package only)</p>
-                    <Input required value={hotel.name ?? ""} onChange={(event) => updateHotel({ ...hotel, name: event.target.value, temporary: true })} placeholder="Hotel name" />
-                    <Textarea value={hotel.description ?? ""} onChange={(event) => updateHotel({ ...hotel, description: event.target.value, temporary: true })} placeholder="Optional note for the travel team" />
-                    <div className="flex flex-wrap items-end gap-3"><div><label className="mb-1 block text-xs text-muted-foreground">Room rate per night (₹)</label><Input type="number" min={0} value={hotel.roomRate ?? 0} onChange={(event) => updateHotel({ ...hotel, roomRate: Math.max(0, Number(event.target.value) || 0) })} className="h-9 w-40" /></div><div><label className="mb-1 block text-xs text-muted-foreground">Sleeps</label><Input type="number" min={1} max={12} value={hotel.capacity ?? 2} onChange={(event) => updateHotel({ ...hotel, capacity: Math.max(1, Number(event.target.value) || 1) })} className="h-9 w-24" /></div><p className="pb-2 text-xs text-muted-foreground">Price of one room for one night, added to the package price per room booked.</p></div>
-                  </div> : <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{inventoryHotel?.name ?? "Hotel not found in your inventory"}{inventoryHotel?.city ? <span className="ml-2 text-xs font-normal text-muted-foreground">{inventoryHotel.city}</span> : null}</p><Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "hotel", day: dayIndex, index: hotelIndex })}>Change hotel</Button></div>
-                    {rooms.length ? <Select aria-label="Room category" value={referenceId(hotel.room_id) || referenceId(rooms[0]._id)} onChange={(event) => { const room = rooms.find((item) => item._id === event.target.value); updateHotel({ ...hotel, room_id: room?._id ?? null, roomName: room ? room.name || room.category : "", roomRate: roomRateOf(room), capacity: room?.capacity ?? 2 }); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{rooms.map((room) => <option key={room._id} value={room._id}>{room.name || room.category} · ₹{roomRateOf(room).toLocaleString("en-IN")} / night</option>)}</Select> : null}
-                    <p className="text-xs text-muted-foreground">{rooms.length ? "Charged per room per night at the hotel's season rate for each night. Travellers can pick another room category." : "This hotel has no priced rooms yet — add room rates under Inventory → Hotels."}</p>
-                  </div>}
+                  {temporary ? <Summary title={hotel.name || "Temporary hotel"} badge="Temporary" lines={[`₹${Number(hotel.roomRate || 0).toLocaleString("en-IN")} / room / night · sleeps ${hotel.capacity ?? 2}`, Number(hotel.maxAdults) > Number(hotel.capacity ?? 2) ? `Up to ${hotel.maxAdults} adults · extra adult ₹${Number(hotel.extraAdultPrice || 0).toLocaleString("en-IN")} / night` : "", hotel.description ?? ""]} onEdit={() => setForm({ kind: "hotel", day: dayIndex, index: hotelIndex, value: { ...NEW_HOTEL, ...hotel }, allNights: false })} />
+                    : <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{inventoryHotel?.name ?? "Hotel not found in your inventory"}{inventoryHotel?.city ? <span className="ml-2 text-xs font-normal text-muted-foreground">{inventoryHotel.city}</span> : null}</p><Button type="button" variant="outline" size="sm" onClick={() => { setPickAllNights(false); setPicker({ kind: "hotel", day: dayIndex, index: hotelIndex }); }}>Change hotel</Button></div>
+                      {rooms.length ? <Select aria-label="Room category" value={referenceId(hotel.room_id) || referenceId(rooms[0]._id)} onChange={(event) => { const room = rooms.find((item) => item._id === event.target.value); updateHotel({ ...hotel, room_id: room?._id ?? null, roomName: room ? room.name || room.category : "", roomRate: roomRateOf(room), capacity: room?.capacity ?? 2 }); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{rooms.map((room) => <option key={room._id} value={room._id}>{room.name || room.category} · ₹{roomRateOf(room).toLocaleString("en-IN")} / night</option>)}</Select> : null}
+                      <p className="text-xs text-muted-foreground">{rooms.length ? "Charged per room per night at the hotel's season rate for each night. Travellers can pick another room category." : "This hotel has no priced rooms yet — add room rates under Inventory → Hotels."}</p>
+                    </div>}
                   {(day.hotels ?? []).length > 1 ? <div className="mt-3 flex flex-wrap items-center gap-3 border-t pt-3">
                     <label className="flex items-center gap-2 text-sm font-medium"><input type="radio" name={`default-hotel-${dayIndex}`} checked={isDefault} onChange={makeDefault} className="size-4 accent-[var(--primary)]" />Default (shown in the package price)</label>
                     <span className="text-xs text-muted-foreground">{isDefault ? "Travellers can switch to the other options; they pay the chosen hotel's room rate instead." : "Travellers pay this hotel's room rate instead of the default's."}</span>
@@ -109,34 +148,32 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
               })}
             </DayGroup>
 
-            <DayGroup icon={BusFront} title="Transport" action="Add temporary transport" onAdd={() => updateDay(dayIndex, { transports: [...(day.transports ?? []), { vehicle_id: null, title: "", description: "" }] })} extra={<Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "transport", day: dayIndex })}><Plus /> Select transport</Button>}>
+            <DayGroup icon={BusFront} title="Transport" action="Add temporary transport" onAdd={() => setForm({ kind: "transport", day: dayIndex, value: { vehicle_id: null, title: "", description: "" } })} extra={<Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "transport", day: dayIndex })}><Plus /> Select transport</Button>}>
               {(day.transports ?? []).map((transport, transportIndex) => {
                 const vehicle = vehicles.find((item) => item._id === referenceId(transport.vehicle_id));
-                const updateTransport = (next: typeof transport) => updateDay(dayIndex, { transports: day.transports?.map((item, index) => index === transportIndex ? next : item) });
                 return <ItemBox key={transportIndex} onRemove={() => updateDay(dayIndex, { transports: day.transports?.filter((_, index) => index !== transportIndex) })}>
                   {referenceId(transport.vehicle_id) ? <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{vehicle?.name ?? "Transport not found in your inventory"}{vehicle?.vehicleType ? <span className="ml-2 text-xs font-normal text-muted-foreground">{vehicle.vehicleType}</span> : null}</p><Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "transport", day: dayIndex, index: transportIndex })}>Change transport</Button></div>
-                  : <div className="space-y-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Temporary transport (this package only)</p><Input required value={transport.title ?? ""} onChange={(event) => updateTransport({ ...transport, vehicle_id: null, title: event.target.value })} placeholder="e.g. Private Innova Crysta with driver" /><Textarea value={transport.description ?? ""} onChange={(event) => updateTransport({ ...transport, vehicle_id: null, description: event.target.value })} placeholder="Optional details (route, timing, AC…)" className="min-h-16" /></div>}
+                    : <Summary title={transport.title || "Temporary transport"} badge="Temporary" lines={[transport.description ?? ""]} onEdit={() => setForm({ kind: "transport", day: dayIndex, index: transportIndex, value: { ...transport } })} />}
                 </ItemBox>;
               })}
             </DayGroup>
 
             <div className="rounded-xl border border-border/70 bg-secondary/20 p-4"><div className="mb-3 flex items-center gap-2 font-semibold"><Utensils className="size-4 text-primary" />Meals</div><div className="flex flex-wrap gap-3">{(["breakfast", "lunch", "dinner"] as const).map((meal) => <label key={meal} className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm font-medium"><input type="checkbox" checked={(day.meals ?? []).includes(meal)} onChange={() => { const meals = day.meals ?? []; updateDay(dayIndex, { meals: meals.includes(meal) ? meals.filter((item) => item !== meal) : [...meals, meal] }); }} className="size-4 accent-[var(--primary)]" />{meal[0].toUpperCase() + meal.slice(1)}</label>)}</div></div>
 
-            <DayGroup icon={Binoculars} title="Sightseeing" action="Add place" onAdd={() => updateDay(dayIndex, { sightseeing: [...(day.sightseeing ?? []), { name: "", description: "", image: "" }] })}>
+            <DayGroup icon={Binoculars} title="Sightseeing" action="Add place" onAdd={() => setForm({ kind: "place", day: dayIndex, value: { name: "", description: "", image: "" } })}>
               {(day.sightseeing ?? []).map((place, placeIndex) => (
                 <ItemBox key={placeIndex} onRemove={() => updateDay(dayIndex, { sightseeing: day.sightseeing?.filter((_, index) => index !== placeIndex) })}>
-                  <div className="grid gap-3 sm:grid-cols-2"><Input required value={place.name} onChange={(event) => updateDay(dayIndex, { sightseeing: day.sightseeing?.map((entry, index) => index === placeIndex ? { ...entry, name: event.target.value } : entry) })} placeholder="Place name" /><Input type="url" value={place.image} onChange={(event) => updateDay(dayIndex, { sightseeing: day.sightseeing?.map((entry, index) => index === placeIndex ? { ...entry, image: event.target.value } : entry) })} placeholder="Place photo URL" /></div>
-                  <Textarea required value={place.description} onChange={(event) => updateDay(dayIndex, { sightseeing: day.sightseeing?.map((entry, index) => index === placeIndex ? { ...entry, description: event.target.value } : entry) })} placeholder="Short description of this sightseeing place" className="min-h-20" />
+                  <Summary title={place.name || "Place"} image={place.image} lines={[place.description]} onEdit={() => setForm({ kind: "place", day: dayIndex, index: placeIndex, value: { ...place } })} />
                 </ItemBox>
               ))}
             </DayGroup>
 
-            <DayGroup icon={Sparkles} title="Activities" action="Add temporary activity" onAdd={() => updateDay(dayIndex, { activity: [...(day.activity ?? []), { name: "", description: "", image: "", price: 0 }] })} extra={<Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "activity", day: dayIndex })}><Plus /> Select activity</Button>}>
+            <DayGroup icon={Sparkles} title="Activities" action="Add temporary activity" onAdd={() => setForm({ kind: "activity", day: dayIndex, value: { name: "", description: "", image: "", price: 0 } })} extra={<Button type="button" variant="outline" size="sm" onClick={() => setPicker({ kind: "activity", day: dayIndex })}><Plus /> Select activity</Button>}>
               {(day.activity ?? []).map((place, placeIndex) => (
                 <ItemBox key={placeIndex} onRemove={() => updateDay(dayIndex, { activity: day.activity?.filter((_, index) => index !== placeIndex) })}>
-                  <div className="grid gap-3 sm:grid-cols-2"><Input required value={place.name} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, name: event.target.value } : entry) })} placeholder="Activity name" /><Input type="url" value={place.image} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, image: event.target.value } : entry) })} placeholder="Activity photo URL" /></div>
-                  <div className="flex flex-wrap items-end gap-3"><div><label className="mb-1 block text-xs text-muted-foreground">{place.activity_id ? "Default price per person (₹)" : "Price per person (₹)"}</label><Input type="number" min={0} disabled={Boolean(place.activity_id)} value={place.price ?? 0} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, price: Math.max(0, Number(event.target.value) || 0) } : entry) })} className="h-9 w-40" /></div><p className="pb-2 text-xs text-muted-foreground">{place.activity_id ? "Charged at the activity's season price for that day (with its child rules); the price here is for reference." : "Per person (infants free), added to the package price."}</p></div>
-                  <Textarea required={!place.activity_id} value={place.description} onChange={(event) => updateDay(dayIndex, { activity: day.activity?.map((entry, index) => index === placeIndex ? { ...entry, description: event.target.value } : entry) })} placeholder="Short description of this activity" className="min-h-20" />
+                  {place.activity_id
+                    ? <Summary title={place.name} image={place.image} badge="Inventory" lines={["Charged at the activity's season price for that day (with its child rules).", place.description]} />
+                    : <Summary title={place.name || "Temporary activity"} image={place.image} badge="Temporary" lines={[`₹${Number(place.price || 0).toLocaleString("en-IN")} per person (infants free)`, place.description]} onEdit={() => setForm({ kind: "activity", day: dayIndex, index: placeIndex, value: { ...place } })} />}
                 </ItemBox>
               ))}
             </DayGroup>
@@ -152,6 +189,15 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
           </div>
         </section>
       ))}
+
+      {form ? <FormDialog title={formTitle(form)} onClose={() => setForm(null)} onSave={saveForm}>
+        {form.kind === "hotel" ? <HotelFields value={form.value} onChange={(next) => setForm({ ...form, value: next })} /> : null}
+        {form.kind === "hotel" && form.index === undefined && nightCount > 1 ? <AllNights checked={form.allNights} nights={nightCount} onChange={(allNights) => setForm({ ...form, allNights })} /> : null}
+        {form.kind === "transport" ? <div className="space-y-3"><Field label="Transport name *"><Input autoFocus value={form.value.title ?? ""} onChange={(event) => setForm({ ...form, value: { ...form.value, title: event.target.value } })} placeholder="e.g. Private Innova Crysta with driver" /></Field><Field label="Details"><Textarea value={form.value.description ?? ""} onChange={(event) => setForm({ ...form, value: { ...form.value, description: event.target.value } })} placeholder="Optional details (route, timing, AC…)" className="min-h-20" /></Field></div> : null}
+        {form.kind === "place" ? <PlaceFields value={form.value} onChange={(next) => setForm({ ...form, value: next })} kind="place" /> : null}
+        {form.kind === "activity" ? <PlaceFields value={form.value} onChange={(next) => setForm({ ...form, value: next })} kind="activity" /> : null}
+      </FormDialog> : null}
+
       {picker ? (() => {
         const day = value[picker.day];
         if (!day) return null;
@@ -159,14 +205,14 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
         const place = <T,>(list: T[] | undefined, item: T) => picker.index === undefined ? [...(list ?? []), item] : (list ?? []).map((entry, index) => index === picker.index ? item : entry);
         if (picker.kind === "hotel") {
           const inCountry = hotels.filter((hotel) => !country || !hotel.country || hotel.country === country);
-          return <PickerDialog title="Select hotel" emptyText={`No hotels${country ? ` in ${country}` : ""} yet. Add one under Inventory → Hotels, or add a temporary hotel.`} onClose={close} items={inCountry.map((hotel) => { const rooms = (hotel.rooms ?? []).filter((room) => room._id && roomRateOf(room) > 0); return { id: hotel._id, title: hotel.name, subtitle: [hotel.city, hotel.country].filter(Boolean).join(", ") || undefined, image: hotel.images?.[0] || hotel.image || undefined, meta: rooms.length ? `from ₹${Math.min(...rooms.map(roomRateOf)).toLocaleString("en-IN")} / night` : "no priced rooms" }; })} onPick={(id) => {
-            const hotel = hotels.find((item) => item._id === id);
-            const room = (hotel?.rooms ?? []).find((item) => item._id && roomRateOf(item) > 0) ?? hotel?.rooms?.find((item) => item._id);
-            const current = picker.index === undefined ? undefined : day.hotels?.[picker.index];
-            const isDefault = current ? Boolean(current.isDefault) : !(day.hotels ?? []).length;
-            updateDay(picker.day, { hotels: place(day.hotels, { hotel_id: id, room_id: room?._id ?? null, roomName: room ? room.name || room.category : "", roomRate: roomRateOf(room), capacity: room?.capacity ?? 2, isDefault, extraPrice: 0, priceBasis: "person" }) });
-            close();
-          }} />;
+          return <PickerDialog title="Select hotel" emptyText={`No hotels${country ? ` in ${country}` : ""} yet. Add one under Inventory → Hotels, or add a temporary hotel.`} onClose={close}
+            footer={picker.index === undefined && nightCount > 1 ? <AllNights checked={pickAllNights} nights={nightCount} onChange={setPickAllNights} /> : undefined}
+            items={inCountry.map((hotel) => { const rooms = (hotel.rooms ?? []).filter((room) => room._id && roomRateOf(room) > 0); return { id: hotel._id, title: hotel.name, subtitle: [hotel.city, hotel.country].filter(Boolean).join(", ") || undefined, image: hotel.images?.[0] || hotel.image || undefined, meta: rooms.length ? `from ₹${Math.min(...rooms.map(roomRateOf)).toLocaleString("en-IN")} / night` : "no priced rooms" }; })} onPick={(id) => {
+              const hotel = hotels.find((item) => item._id === id);
+              const room = (hotel?.rooms ?? []).find((item) => item._id && roomRateOf(item) > 0) ?? hotel?.rooms?.find((item) => item._id);
+              placeHotel(picker.day, picker.index, { hotel_id: id, room_id: room?._id ?? null, roomName: room ? room.name || room.category : "", roomRate: roomRateOf(room), capacity: room?.capacity ?? 2, isDefault: false, extraPrice: 0, priceBasis: "person" }, pickAllNights && picker.index === undefined);
+              close();
+            }} />;
         }
         if (picker.kind === "transport") {
           return <PickerDialog title="Select transport" emptyText="No transport in your inventory yet. Add one under Inventory → Transportation, or add a temporary transport." onClose={close} items={vehicles.map((vehicle) => ({ id: vehicle._id, title: vehicle.name, subtitle: vehicle.vehicleType || vehicle.description || undefined, image: vehicle.image || undefined }))} onPick={(id) => { updateDay(picker.day, { transports: place(day.transports, { vehicle_id: id }) }); close(); }} />;
@@ -180,6 +226,78 @@ export function ItineraryEditor({ value, onChange, hotels = [], vehicles = [], a
       })() : null}
     </div>
   );
+}
+
+function formTitle(form: FormState) {
+  const verb = form.index === undefined ? "Add" : "Edit";
+  return { hotel: `${verb} temporary hotel`, transport: `${verb} temporary transport`, place: `${verb} sightseeing place`, activity: `${verb} temporary activity` }[form.kind] + ` · Day ${form.day + 1}`;
+}
+
+function alertField(message: string) {
+  toast.error(message);
+}
+
+function sameHotel(a: ItineraryHotel, b: ItineraryHotel) {
+  const id = referenceId(a.hotel_id);
+  return id ? id === referenceId(b.hotel_id) : !referenceId(b.hotel_id) && (a.name ?? "").trim().toLowerCase() === (b.name ?? "").trim().toLowerCase();
+}
+
+/** Add / edit popup with Save and Cancel (Esc closes). */
+export function FormDialog({ title, onClose, onSave, saveLabel = "Save", children }: { title: string; onClose: () => void; onSave: () => void; saveLabel?: string; children: React.ReactNode }) {
+  useEffect(() => { const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [onClose]);
+  return <div className="fixed inset-0 z-[100] grid place-items-center p-4">
+    <button type="button" className="absolute inset-0 bg-black/45" aria-label="Close" onClick={onClose} />
+    <section role="dialog" aria-modal="true" aria-label={title} className="relative z-10 flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border bg-background shadow-2xl">
+      <header className="flex items-center justify-between gap-3 border-b p-4"><h3 className="font-bold">{title}</h3><Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="size-4" /></Button></header>
+      <div className="flex-1 space-y-4 overflow-y-auto p-4" onKeyDown={(event) => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") { event.preventDefault(); onSave(); } }}>{children}</div>
+      <footer className="flex justify-end gap-2 border-t p-4"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="button" onClick={onSave}>{saveLabel}</Button></footer>
+    </section>
+  </div>;
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return <label className="block"><span className="mb-1 block text-sm font-medium">{label}</span>{children}{hint ? <span className="mt-1 block text-xs text-muted-foreground">{hint}</span> : null}</label>;
+}
+
+function AllNights({ checked, nights, onChange }: { checked: boolean; nights: number; onChange: (checked: boolean) => void }) {
+  return <label className="flex items-start gap-2 rounded-lg border bg-secondary/30 p-3 text-sm"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" /><span><b>Add this hotel to all {nights} nights</b><span className="block text-xs text-muted-foreground">Days 1–{nights}. It becomes the default on days that have no hotel yet, and an option on the others.</span></span></label>;
+}
+
+function HotelFields({ value, onChange }: { value: ItineraryHotel; onChange: (value: ItineraryHotel) => void }) {
+  const capacity = Math.max(1, Number(value.capacity) || 2);
+  const maxAdults = Math.max(capacity, Number(value.maxAdults) || 0);
+  return <div className="space-y-3">
+    <Field label="Hotel name *"><Input autoFocus value={value.name ?? ""} onChange={(event) => onChange({ ...value, name: event.target.value })} placeholder="e.g. Snow Valley Resort" /></Field>
+    <Field label="Note"><Textarea value={value.description ?? ""} onChange={(event) => onChange({ ...value, description: event.target.value })} placeholder="Optional note (room type, location…)" className="min-h-16" /></Field>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Room rate per night (₹)" hint="Price of one room for one night."><Input type="number" min={0} value={value.roomRate ?? 0} onChange={(event) => onChange({ ...value, roomRate: Math.max(0, Number(event.target.value) || 0) })} /></Field>
+      <Field label="Sleeps (included in rate)" hint="People per room at the room rate."><Input type="number" min={1} max={12} value={capacity} onChange={(event) => { const next = Math.max(1, Math.min(12, Number(event.target.value) || 1)); onChange({ ...value, capacity: next, maxAdults: Math.max(next, Number(value.maxAdults) || 0) }); }} /></Field>
+      <Field label="Maximum adults per room" hint="Adults above “Sleeps” pay the extra adult charge."><Select value={String(maxAdults)} onChange={(event) => onChange({ ...value, maxAdults: Number(event.target.value) })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{Array.from({ length: 12 - capacity + 1 }, (_, index) => capacity + index).map((count) => <option key={count} value={count}>{count} adult{count === 1 ? "" : "s"}</option>)}</Select></Field>
+      <Field label="Extra adult charge / night (₹)" hint="Per extra adult per night."><Input type="number" min={0} disabled={maxAdults <= capacity} value={value.extraAdultPrice ?? 0} onChange={(event) => onChange({ ...value, extraAdultPrice: Math.max(0, Number(event.target.value) || 0) })} /></Field>
+    </div>
+  </div>;
+}
+
+function PlaceFields<T extends SightseeingPlace & { price?: number }>({ value, onChange, kind }: { value: T; onChange: (value: T) => void; kind: "place" | "activity" }) {
+  return <div className="space-y-3">
+    <Field label={kind === "place" ? "Place name *" : "Activity name *"}><Input autoFocus value={value.name} onChange={(event) => onChange({ ...value, name: event.target.value })} placeholder={kind === "place" ? "e.g. Hadimba Temple" : "e.g. Paragliding at Solang"} /></Field>
+    <Field label="Description"><Textarea value={value.description} onChange={(event) => onChange({ ...value, description: event.target.value })} placeholder={kind === "place" ? "Short description of this place" : "Short description of this activity"} className="min-h-20" /></Field>
+    {kind === "activity" ? <Field label="Price per person (₹)" hint="Added to the package price per traveller (infants free)."><Input type="number" min={0} value={value.price ?? 0} onChange={(event) => onChange({ ...value, price: Math.max(0, Number(event.target.value) || 0) })} /></Field> : null}
+    <CloudinaryImageGallery label="Photo" description="Upload or choose one photo." images={value.image ? [value.image] : []} onChange={(images) => onChange({ ...value, image: images[0] ?? "" })} multiple={false} />
+    <Field label="…or photo URL"><Input type="url" value={value.image} onChange={(event) => onChange({ ...value, image: event.target.value })} placeholder="https://…" /></Field>
+  </div>;
+}
+
+function Summary({ title, image, badge, lines, onEdit }: { title: string; image?: string; badge?: string; lines: string[]; onEdit?: () => void }) {
+  const shown = lines.filter(Boolean);
+  return <div className="flex items-start gap-3">
+    {image ? <span className="size-14 shrink-0 rounded-md bg-secondary bg-cover bg-center" style={{ backgroundImage: `url(${JSON.stringify(image)})` }} aria-hidden /> : null}
+    <div className="min-w-0 flex-1">
+      <p className="flex flex-wrap items-center gap-2 font-semibold">{title}{badge ? <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{badge}</span> : null}</p>
+      {shown.map((line, index) => <p key={index} className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{line}</p>)}
+    </div>
+    {onEdit ? <Button type="button" variant="outline" size="sm" onClick={onEdit}><Pencil className="size-3.5" /> Edit</Button> : null}
+  </div>;
 }
 
 function DayHighlightImages({ value, onChange }: { value: ItineraryHighlight[]; onChange: (highlights: ItineraryHighlight[]) => void }) {

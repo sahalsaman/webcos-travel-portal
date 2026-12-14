@@ -29,6 +29,9 @@ const HotelSchema = new Schema({
     bedType: { type: String, default: "", trim: true },
     viewType: { type: String, default: "", trim: true },
     capacity: { type: Number, default: 1 },
+    // "Sleeps": people covered by the room rate (empty = capacity). Adults above it, up to capacity,
+    // pay the season's extraAdultPrice per night (lib/hotel-occupancy.ts).
+    sleeps: { type: Number, default: null, min: 1 },
     numberOfRooms: { type: Number, default: 1 },
     availableRooms: { type: Number, default: 1, min: 0 },
     occupiedRooms: { type: Number, default: 0, min: 0 },

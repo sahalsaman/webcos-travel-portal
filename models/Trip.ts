@@ -43,6 +43,10 @@ const ItinerarySchema = new Schema(
         // (lib/package-hotels.ts), and the occupancy of a temporary hotel's room.
         roomRate: { type: Number, default: 0, min: 0 },
         capacity: { type: Number, default: 2, min: 1 },
+        // Temporary hotel: most adults a room can take (0 = capacity) and the charge per night
+        // for each adult above "capacity" (the people included in the room rate).
+        maxAdults: { type: Number, default: 0, min: 0 },
+        extraAdultPrice: { type: Number, default: 0, min: 0 },
         extraPrice: { type: Number, default: 0 },
         priceBasis: { type: String, enum: PRICE_BASES, default: "person" },
         _id: false,
@@ -110,6 +114,7 @@ const TripSchema = new Schema(
       activityCost: { type: Number, default: 0, min: 0 },
     },
     durationDays: { type: Number, required: true, min: 1, default: 1 },
+    durationNights: { type: Number, min: 0, default: null },
     totalSeats: { type: Number, default: 0, min: 0 },
     availableSeats: { type: Number, default: 0, min: 0 },
     startDate: { type: Date, required: true },

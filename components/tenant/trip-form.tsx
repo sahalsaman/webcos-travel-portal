@@ -14,7 +14,7 @@ import { Select } from "@/components/select";
 import { Card, CardContent } from "@/components/card";
 import { CLIMATE_OPTIONS, COUNTRY_OPTIONS, PACKAGE_EXCLUSION_OPTIONS, PACKAGE_INCLUSION_OPTIONS, PACKAGE_SERVICES, PACKAGE_SERVICE_LABELS, PACKAGE_TYPES, TRIP_CATEGORIES, TRIP_STATUSES, tripThemeLabel, type PackageService, type PackageType, type TripCategory } from "@/lib/constants";
 import { resolveIncludedServices } from "@/components/package-service-icons";
-import { emptyItineraryDay, ItineraryEditor, normalizeItineraryDay } from "@/components/itinerary-editor";
+import { itineraryDayHasContent, ItineraryEditor, normalizeItineraryDay, resizeItinerary } from "@/components/itinerary-editor";
 import { SupplierDrawer } from "@/components/supplier-drawer";
 import { CloudinaryImageUrlsField } from "@/components/cloudinary-image-urls-field";
 import type { ActivityDTO, ChildPolicyDTO, DestinationDTO, InventoryAssetDTO, ItineraryItem, PackageAddon, SupplierDTO, TripDTO } from "@/types";
@@ -109,19 +109,23 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
     permitFee: trip?.permitFee ?? 0,
   });
   const [addons, setAddons] = useState<PackageAddon[]>(trip?.addons ?? []);
-  const [itinerary, setItinerary] = useState<ItineraryItem[]>(
-    trip?.itinerary?.length
-      ? trip.itinerary.map(normalizeItineraryDay)
-      : [emptyItineraryDay(1)],
-  );
+  const savedDurationDays = initialDurationDays(trip);
+  // Duration: number of days and nights. The itinerary always has one section per day.
+  const [durationDays, setDurationDays] = useState(savedDurationDays);
+  const [durationNights, setDurationNights] = useState(trip?.durationNights ?? Math.max(0, savedDurationDays - 1));
+  const [itinerary, setItinerary] = useState<ItineraryItem[]>(() => resizeItinerary((trip?.itinerary ?? []).map(normalizeItineraryDay), savedDurationDays));
+  const changeDays = (days: number) => {
+    const next = Math.max(1, Math.min(60, Math.floor(days) || 1));
+    const dropped = itinerary.slice(next).filter(itineraryDayHasContent).length;
+    if (dropped && !window.confirm(`Reducing to ${next} days removes the details of ${dropped} later day${dropped === 1 ? "" : "s"}. Continue?`)) return;
+    setDurationDays(next);
+    setDurationNights((nights) => Math.min(next, nights === durationDays - 1 ? next - 1 : nights));
+    setItinerary((items) => resizeItinerary(items, next));
+  };
   const [childPolicy, setChildPolicy] = useState<ChildPolicyDTO>({ ...DEFAULT_CHILD_POLICY, ...trip?.childPolicy });
   const [addonActivities, setAddonActivities] = useState<Array<{ activity_id: string; day: number }>>(() => (trip?.addonActivities ?? []).map((item) => ({ activity_id: typeof item.activity_id === "string" ? item.activity_id : item.activity_id._id, day: item.day ?? 1 })));
   const changeItinerary = (items: ItineraryItem[]) => setItinerary(items);
   const [pickingAddonActivity, setPickingAddonActivity] = useState(false);
-  const savedDurationDays = initialDurationDays(trip);
-  const [packageDuration, setPackageDuration] = useState(
-    `${savedDurationDays} Days / ${savedDurationDays - 1} Night${savedDurationDays === 2 ? "" : "s"}`,
-  );
   // `holidayPackage` is a legacy field where true means a flexible/custom-date
   // package. Keep the persisted shape compatible while presenting the clearer
   // fixed-departure choice in the form.
@@ -174,9 +178,8 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const durationMatch = packageDuration.trim().match(/^(\d+)\s*Days?\s*\/\s*(\d+)\s*Nights?$/i);
-    if (!durationMatch || Number(durationMatch[1]) < 1 || Number(durationMatch[2]) !== Number(durationMatch[1]) - 1) {
-      toast.error("Enter duration in the format 2 Days / 1 Night.");
+    if (durationDays < 1 || durationNights < 0 || durationNights > durationDays) {
+      toast.error("Enter the number of days (1 or more) and nights (up to the number of days).");
       return;
     }
     if (form.supplierPackage && !form.supplier) {
@@ -205,7 +208,8 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
       seasonalPrices: form.seasonalPrices,
       childPolicy,
       addonActivities,
-      durationDays: Number(durationMatch[1]),
+      durationDays,
+      durationNights,
       totalSeats,
       availableSeats,
       startDate,
@@ -235,9 +239,8 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
       permitFee: Number(form.permitFee),
       tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
       addons: addons.filter((addon) => addon.name.trim()).map((addon) => ({ ...addon, name: addon.name.trim(), price: Number(addon.price) || 0 })),
-      itinerary: itinerary
-        .filter((i) => i.title)
-        .map((i, idx) => ({ ...i, day: idx + 1 })),
+      // Every day is kept (one per day of the duration); a day without a title is saved as "Day n".
+      itinerary: resizeItinerary(itinerary, durationDays).map((day, idx) => ({ ...day, day: idx + 1, title: day.title.trim() || `Day ${idx + 1}` })),
     };
 
     try {
@@ -270,12 +273,10 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
           </div>
              <div>
               <Label className="mb-1.5 block">Duration <RequiredMark /></Label>
-              <Input
-                placeholder="2 Days / 1 Night"
-                value={packageDuration}
-                onChange={(e) => setPackageDuration(e.target.value)}
-                required
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block"><span className="mb-1 block text-xs text-muted-foreground">Number of days</span><Input type="number" min={1} max={60} value={durationDays} onChange={(e) => changeDays(Number(e.target.value))} required aria-label="Number of days" /></label>
+                <label className="block"><span className="mb-1 block text-xs text-muted-foreground">Number of nights</span><Input type="number" min={0} max={durationDays} value={durationNights} onChange={(e) => setDurationNights(Math.max(0, Math.min(durationDays, Math.floor(Number(e.target.value)) || 0)))} required aria-label="Number of nights" /></label>
+              </div>
             </div>
           <div>
             <Label className="mb-1.5 block">Country <RequiredMark /></Label>
@@ -438,7 +439,7 @@ export function TripForm({ trip: editingTrip, draft, destinations = [], supplier
       </Card>
 
       <Card>
-        <CardContent className="p-6"><ItineraryEditor value={itinerary} onChange={changeItinerary} hotels={hotels} vehicles={vehicles} activities={activities} country={form.country} /></CardContent>
+        <CardContent className="p-6"><ItineraryEditor value={itinerary} onChange={changeItinerary} hotels={hotels} vehicles={vehicles} activities={activities} country={form.country} nights={durationNights} /></CardContent>
       </Card>
 
       <Card>

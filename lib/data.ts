@@ -341,7 +341,7 @@ export async function getDirectBookingHotels() {
 }
 
 /** Hotel fields a package page needs: details, and room categories for per-room pricing (no agent prices). */
-const PACKAGE_HOTEL_FIELDS = "name image images description facilities propertyHighlights city state country googleMapsUrl rooms._id rooms.name rooms.category rooms.price rooms.capacity rooms.freeChildren rooms.seasonalPrices rooms.amenities rooms.description rooms.bedType rooms.viewType";
+const PACKAGE_HOTEL_FIELDS = "name image images description facilities propertyHighlights city state country googleMapsUrl rooms._id rooms.name rooms.category rooms.price rooms.capacity rooms.sleeps rooms.freeChildren rooms.seasonalPrices rooms.amenities rooms.description rooms.bedType rooms.viewType";
 /** Activity fields a package needs: card details, season prices and child rules (agent prices are stripped by the storefront). */
 const PACKAGE_ACTIVITY_FIELDS = "title slug images shortDescription destination duration highlights meetingPoint basePrice childPrice freeChildren freeInfants infantPrice seasonalPrices";
 /** Vehicle fields shown in a package's day-wise itinerary. */

@@ -32,7 +32,7 @@ import {
 } from "@/lib/constants";
 
 // Hotel options per itinerary day (default + priced alternatives).
-const hotelOptionPricing = { isDefault: z.boolean().default(false), extraPrice: z.number().default(0), priceBasis: z.enum(PRICE_BASES).default("person"), room_id: z.string().trim().optional().or(z.literal("")).nullable().transform((value) => value || null), roomName: z.string().trim().default(""), cost: z.number().nonnegative().default(0), roomRate: z.number().nonnegative().default(0), capacity: z.number().int().min(1).max(12).default(2) };
+const hotelOptionPricing = { isDefault: z.boolean().default(false), extraPrice: z.number().default(0), priceBasis: z.enum(PRICE_BASES).default("person"), room_id: z.string().trim().optional().or(z.literal("")).nullable().transform((value) => value || null), roomName: z.string().trim().default(""), cost: z.number().nonnegative().default(0), roomRate: z.number().nonnegative().default(0), capacity: z.number().int().min(1).max(12).default(2), maxAdults: z.number().int().min(0).max(12).default(0), extraAdultPrice: z.number().nonnegative().default(0) };
 
 /** Children / infants: free counts (99 = all) and prices (null = same as adult; percent = % of the adult price). */
 const optionalPrice = z.number().nonnegative().nullable().default(null);
@@ -149,6 +149,7 @@ const tripBaseSchema = z.object({
   childPolicy: childPolicySchema.default({ freeChildren: 0, freeInfants: 0, childWithBedPrice: null, childWithoutBedPrice: null, infantPrice: null, priceUnit: "amount" }),
   priceBreakdown: z.object({ auto: z.boolean().default(false), ownCost: z.number().nonnegative().default(0), hotelCost: z.number().nonnegative().default(0), activityCost: z.number().nonnegative().default(0) }).default({ auto: false, ownCost: 0, hotelCost: 0, activityCost: 0 }),
   durationDays: z.number().int().positive().default(1),
+  durationNights: z.number().int().nonnegative().nullable().optional(),
   totalSeats: z.number().int().nonnegative().default(0),
   availableSeats: z.number().int().nonnegative().default(0),
   startDate: z.string(),
@@ -371,7 +372,7 @@ export const inventoryAssetSchema = z.object({
     _id: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     name: z.string().trim().default(""), description: z.string().trim().default(""), category: z.string().trim().min(1),
     roomType: z.string().trim().default(""), bedType: z.string().trim().default(""), viewType: z.string().trim().default(""),
-    capacity: z.number().int().positive().default(1), numberOfRooms: z.number().int().nonnegative().default(1),
+    capacity: z.number().int().positive().default(1), sleeps: z.number().int().positive().nullable().optional(), numberOfRooms: z.number().int().nonnegative().default(1),
     availableRooms: z.number().int().nonnegative().default(1), occupiedRooms: z.number().int().nonnegative().default(0), reservedRooms: z.number().int().nonnegative().default(0), maintenanceRooms: z.number().int().nonnegative().default(0),
     price: z.number().nonnegative(), freeChildren: z.number().int().min(0).max(4).default(0), seasonalPrices: z.array(z.object({ name: z.string().trim().min(1), startDate: z.string().default(""), endDate: z.string().default(""), mealPlan: z.string().trim().default(""), adultPrice: z.number().nonnegative().optional(), childPrice: z.number().nonnegative().default(0), extraAdultPrice: z.number().nonnegative().default(0), extraBedPrice: z.number().nonnegative().default(0), price: z.number().nonnegative(), offerPrice: z.number().nonnegative().default(0), agentPrice: z.number().nonnegative().default(0) })).default([]), agentPrice: z.number().nonnegative().default(0), amenities: z.array(z.string().trim().min(1)).default([]),
   })).default([]),
@@ -523,7 +524,8 @@ export const bookingSchema = z.object({
     phone,
     travellers: z.number().int().positive(),
     departureCity: z.string().trim().default(""),
-    fromAirport: z.string().trim().toUpperCase().refine((value) => !value || /^[A-Z]{3}$/.test(value), "Choose your city / airport").default(""),
+    // Free-text city the traveller starts from (was an airport code).
+    fromAirport: z.string().trim().max(80).default(""),
     adults: z.number().int().nonnegative().default(1),
     childrenWithBed: z.number().int().nonnegative().default(0),
     childrenWithoutBed: z.number().int().nonnegative().default(0),

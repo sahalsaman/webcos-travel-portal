@@ -113,3 +113,6 @@ export function ActivityBookingRowActions({ booking }: { booking: ActivityBookin
     </>
   );
 }
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+ActivityBookingRowActions.displayName = "ActivityBookingRowActions";

@@ -102,3 +102,6 @@ export function TableRowActions({ label = "Row actions", actions }: {
 
 // Package actions
 
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+TableRowActions.displayName = "TableRowActions";

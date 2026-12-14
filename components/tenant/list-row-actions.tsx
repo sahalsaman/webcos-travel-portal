@@ -18,3 +18,12 @@ export function ExpenseRowActions({ expense }: { expense: ExpenseDTO }) {
 export function EmployeeRowActions({ employee }: { employee: EmployeeDTO }) {
   return <TableRowActions label={`Actions for ${employee.name}`} actions={[{ key: "edit", label: "Edit", icon: Pencil, render: (trigger) => <EmployeeDrawer employee={employee} trigger={trigger} /> }]} />;
 }
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+CampaignRowActions.displayName = "CampaignRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+EmployeeRowActions.displayName = "EmployeeRowActions";
+
+// Keeps the name in production builds, where DataTable uses it to avoid wrapping this menu in a second one.
+ExpenseRowActions.displayName = "ExpenseRowActions";
