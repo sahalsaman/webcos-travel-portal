@@ -37,7 +37,9 @@ export function DataTable({ columns, rows, empty, label = "results", minWidth = 
     if (cell.type === RowActionMenu || /Actions$/.test(component.displayName ?? component.name ?? "")) return true;
     return Children.toArray(cell.props.children).some(hasMenu);
   }
-  dataRows.forEach((row) => { row.cells = row.cells.map((cell, index) => actionColumns.has(index) && dataColumns[index]?.actionMenu !== false && cell && !hasMenu(cell) ? <RowActionMenu key={index}>{cell}</RowActionMenu> : cell); });
+  // Only plain elements are wrapped. Server pages stream later rows' cells as lazy references (not elements):
+  // their props can't be inspected, and they already carry their own menu, so wrapping them gives an empty menu.
+  dataRows.forEach((row) => { row.cells = row.cells.map((cell, index) => actionColumns.has(index) && dataColumns[index]?.actionMenu !== false && isValidElement(cell) && !hasMenu(cell) ? <RowActionMenu key={index}>{cell}</RowActionMenu> : cell); });
   if (!dataRows.length) return empty ? <>{empty}</> : <div className="rounded-t-xl border py-12 text-center text-sm text-muted-foreground">No results found.</div>;
   return <TablePagination label={label}><div className=""><table className={`w-full text-sm ${minWidth}`}><thead><tr className="border-b text-left text-muted-foreground">{dataColumns.map((column) => <th key={column.key} className={`px-4 py-2.5 font-medium ${column.className ?? ""}`}>{column.header}</th>)}</tr></thead><tbody suppressHydrationWarning>{dataRows.map((row) => <tr key={row.id} className={`border-b border-border/50 hover:bg-secondary/30 ${row.className ?? ""}`}>{row.cells.map((cell, index) => <td key={`${row.id}-${dataColumns[index]?.key ?? index}`} className={`px-4 py-2 align-middle [&>div.p-4]:p-0 ${dataColumns[index]?.className ?? ""}`}>{cell}</td>)}</tr>)}</tbody></table></div></TablePagination>;
 }
